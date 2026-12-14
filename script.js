@@ -3738,10 +3738,18 @@ async function renderClicker() {
   const toy = $('clicker-toy');
   const id = state.clicker.image;
   const url = id ? await Store.photoURL(id) : '';
+  const stage = $('clicker-stage');
   toy.querySelector('img')?.remove();
+  stage.style.removeProperty('--ratio');
   $('clicker-default').style.display = url ? 'none' : '';
   if (url) {
     const img = el('img', 'clicker-img');
+    // 그림 칸을 그림 비율에 맞춰요 (하얀 바탕 칸이 그림에 딱 맞게 줄어들어요)
+    img.addEventListener('load', () => {
+      if (img.isConnected && img.naturalWidth && img.naturalHeight) {
+        stage.style.setProperty('--ratio', (img.naturalWidth / img.naturalHeight).toFixed(4));
+      }
+    });
     img.src = url;
     img.alt = '';
     img.draggable = false;
