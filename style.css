@@ -1515,9 +1515,12 @@ body.editing .bgm-add.owner-only { display: grid; }
   border-top: 2px dotted var(--line);
 }
 
+/* 앞 칸(300일·1주년) 너비를 정수 픽셀로 고정해서, 날짜가 항상 딱 떨어지는 픽셀에서 시작해요
+   (반 픽셀에 걸리면 픽셀 글꼴이 번져서 다른 글꼴처럼 보여요) */
 .dday-list li {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: minmax(40px, max-content) minmax(0, 1fr) auto;
+  line-height: 16px;
   gap: 6px;
   align-items: baseline;
   text-align: left;
