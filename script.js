@@ -2237,10 +2237,22 @@ function ddayMilestones(start, today, days) {
 }
 
 // 픽셀 하트: 왼쪽 반은 보라, 오른쪽 반은 하늘 (고정된 그림이라 안전해요)
-const DDAY_HEART_SVG = '<svg viewBox="0 0 10 8" shape-rendering="crispEdges">'
-  + '<path class="h-left" d="M1 0h2v1H1zM0 1h4v1H0zM0 2h5v2H0zM1 4h4v1H1zM2 5h3v1H2zM3 6h2v1H3zM4 7h1v1H4z"/>'
-  + '<path class="h-right" d="M7 0h2v1H7zM6 1h4v1H6zM5 2h5v2H5zM5 4h4v1H5zM5 5h3v1H5zM5 6h2v1H5zM5 7h1v1H5z"/>'
-  + '<path class="h-shine" d="M1 1h1v1H1z"/></svg>';
+// 14×11 픽셀 하트 (윗부분 홈은 얕게, 양쪽 볼은 둥글고 도톰하게)
+//   ..XXXX..XXXX..
+//   .XXXXXXXXXXXX.
+//   XXXXXXXXXXXXXX
+//   XXXXXXXXXXXXXX
+//   XXXXXXXXXXXXXX
+//   .XXXXXXXXXXXX.
+//   ..XXXXXXXXXX..
+//   ...XXXXXXXX...
+//   ....XXXXXX....
+//   .....XXXX.....
+//   ......XX......
+const DDAY_HEART_SVG = '<svg viewBox="0 0 14 11" shape-rendering="crispEdges">'
+  + '<path class="h-left" d="M2 0h4v1H2zM1 1h6v1H1zM0 2h7v3H0zM1 5h6v1H1zM2 6h5v1H2zM3 7h4v1H3zM4 8h3v1H4zM5 9h2v1H5zM6 10h1v1H6z"/>'
+  + '<path class="h-right" d="M8 0h4v1H8zM7 1h6v1H7zM7 2h7v3H7zM7 5h6v1H7zM7 6h5v1H7zM7 7h4v1H7zM7 8h3v1H7zM7 9h2v1H7zM7 10h1v1H7z"/>'
+  + '<path class="h-shine" d="M2 1h2v1H2zM1 2h1v1H1z"/></svg>';
 
 // 디데이 · 주인장 댓글에 같이 써요
 function ddayHeart(className = 'dday-heart') {

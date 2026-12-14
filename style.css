@@ -1130,12 +1130,12 @@ body.editing .bubble::after { display: none; }
 .comment-name { color: var(--sky-deep); }
 .comment.is-owner .comment-name { color: var(--purple); }
 
-/* 주인장 댓글 하트 (디데이 하트를 2배로: 픽셀이 또렷하게) */
+/* 주인장 댓글 하트 (14×11 픽셀 그대로: 또렷하게) */
 .comment-heart {
   display: block;
   flex: none;
-  width: 20px;
-  height: 16px;
+  width: 14px;
+  height: 11px;
 }
 
 .comment-heart svg {
@@ -1591,8 +1591,8 @@ body.editing .bgm-add.owner-only { display: grid; }
 
 .dday-heart {
   display: block;
-  width: 30px;
-  height: 24px;
+  width: 28px;
+  height: 22px;
 }
 
 .dday-heart svg {
@@ -1612,8 +1612,8 @@ body.editing .bgm-add.owner-only { display: grid; }
 }
 
 .dday-names.is-editing .dday-heart {
-  width: 20px;
-  height: 16px;
+  width: 14px;
+  height: 11px;
 }
 
 .dday-fields .dday-name-input { padding-left: 4px; padding-right: 4px; }
