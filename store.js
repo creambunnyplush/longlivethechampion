@@ -5,6 +5,7 @@
      · 글, 목록 같은 내용 → site_data 표 (이름 / 내용)
      · 사진               → photos 창고
      · 방명록             → guestbook 표
+     · 댓글               → comments 표 (방명록·사진·게시판 글에 달려요)
      · 방문자 수          → count_visit 함수
      · 주인장 로그인      → Supabase 로그인 기능
 
@@ -93,6 +94,46 @@ const Store = (() => {
     return !error;
   }
 
+  /* ---------- 댓글 (방명록 · 사진 · 게시판 글) ---------- */
+  // target: 'guestbook:방명록id' / 'photo:사진id' / 'post:게시판글id'
+
+  const toComment = (row) => ({
+    id: row.id, target: row.target, name: row.writer, message: row.message,
+    byOwner: row.by_owner, createdAt: row.created_at,
+  });
+
+  // 댓글 표가 아직 없으면(comments.sql을 안 돌렸으면) 오류를 던져요
+  async function listComments() {
+    const { data, error } = await db
+      .from('comments')
+      .select('id, target, writer, message, by_owner, created_at')
+      .order('created_at', { ascending: true })
+      .limit(5000);
+    if (error) throw error;
+    return data.map(toComment);
+  }
+
+  // 성공하면 새 댓글, 실패하면 null
+  async function addComment(target, name, message, byOwner = false) {
+    const { data, error } = await db
+      .from('comments')
+      .insert({ target, writer: name, message, by_owner: byOwner })
+      .select('id, target, writer, message, by_owner, created_at')
+      .single();
+    return error ? null : toComment(data);
+  }
+
+  async function removeComment(id) {
+    const { error } = await db.from('comments').delete().eq('id', id);
+    return !error;
+  }
+
+  // 방명록·사진·글을 지울 때 거기 달린 댓글도 같이 지워요
+  async function removeCommentsFor(target) {
+    const { error } = await db.from('comments').delete().eq('target', target);
+    return !error;
+  }
+
   /* ---------- 방문자 수 ---------- */
 
   // isNew = true 이면 오늘 숫자를 1 올려요. { today, total }을 돌려줘요
@@ -133,6 +174,7 @@ const Store = (() => {
     init, load, save,
     addPhoto, photoURL, removePhoto,
     listGuestbook, addGuestbook, removeGuestbook,
+    listComments, addComment, removeComment, removeCommentsFor,
     countVisit,
     isOwner, signIn, signOut,
   };

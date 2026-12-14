@@ -929,8 +929,11 @@ async function renderGallery() {
     img.loading = 'lazy';
 
     if (!editing) {
-      const card = button('', 'photo-card', () => openLightbox(full, caption, small));
-      card.append(img, el('span', 'photo-cap', caption));
+      const card = button('', 'photo-card', () => openLightbox(full, caption, small, photo.id));
+      const cap = el('span', 'photo-cap', caption);
+      const n = commentCount(`photo:${photo.id}`);
+      if (n) cap.append(el('span', 'comment-cnt', ` [${n}]`));
+      card.append(img, cap);
       return card;
     }
 
@@ -958,6 +961,7 @@ async function renderGallery() {
       if (await saveNow('photos')) {
         Store.removePhoto(photo.id);
         if (photo.thumb) Store.removePhoto(photo.thumb);
+        forgetComments(`photo:${photo.id}`);
       }
       renderGallery();
       renderNews();
@@ -993,7 +997,7 @@ async function renderRecentPhotos() {
   const thumbs = await Promise.all(recent.map(async (photo) => {
     const { full, small } = await photoURLs(photo);
     const caption = photo.caption || formatDay(photo.createdAt);
-    const thumb = button('', 'thumb', () => openLightbox(full, caption, small));
+    const thumb = button('', 'thumb', () => openLightbox(full, caption, small, photo.id));
     thumb.setAttribute('aria-label', caption);
     const img = el('img');
     img.src = small;
@@ -1060,7 +1064,7 @@ $('photo-input').addEventListener('change', async (event) => {
 const lightbox = $('lightbox');
 
 // 작은 미리보기를 먼저 보여 주고, 원본이 다 불러와지면 바꿔요
-function openLightbox(url, caption, preview) {
+function openLightbox(url, caption, preview, photoId) {
   const img = el('img', 'photo-media');
   img.src = preview || url;
   img.alt = caption;
@@ -1070,6 +1074,10 @@ function openLightbox(url, caption, preview) {
     original.src = url;
   }
   $('lightbox-body').replaceChildren(img, el('p', 'lightbox-cap', caption));
+  // 사진 밑에 댓글 (댓글 숫자가 바뀌면 사진첩 카드의 [숫자]도 고쳐요)
+  if (photoId) {
+    $('lightbox-body').append(commentSection(`photo:${photoId}`, { title: 'COMMENT', onChange: () => renderGallery() }));
+  }
   lightbox.showModal();
 }
 
@@ -1344,8 +1352,10 @@ function makePostList() {
         renderBoard();
         contentPanel.scrollTop = 0;
       }),
-      el('span', 'post-date', formatShort(post.createdAt)),
     );
+    const n = commentCount(`post:${post.id}`);
+    if (n) li.append(el('span', 'comment-cnt', `[${n}]`));
+    li.append(el('span', 'post-date', formatShort(post.createdAt)));
     list.append(li);
   });
   wrap.append(list);
@@ -1382,7 +1392,7 @@ function makePostView(id) {
       }),
       confirmButton('삭제', 'mini-btn danger', '정말 삭제?', () => {
         state.board.posts = state.board.posts.filter((p) => p.id !== post.id);
-        saveNow('board');
+        saveNow('board').then((ok) => { if (ok) forgetComments(`post:${post.id}`); });
         boardView = { mode: 'list' };
         renderBoard();
         renderNews();
@@ -1390,7 +1400,7 @@ function makePostView(id) {
     );
   }
 
-  article.append(head, RichText.render(post.body), actions);
+  article.append(head, RichText.render(post.body), actions, commentSection(`post:${post.id}`, { title: 'COMMENT' }));
   return article;
 }
 
@@ -1491,6 +1501,148 @@ function renderNews() {
 /* ---------- 13. 방명록 ----------
    누구나 쓸 수 있고, 지우기는 주인장이 편집 모드에서만 할 수 있어요. */
 
+/* ---------- 13-1. 댓글 (방명록 · 사진 · 게시판 글) ----------
+   손님 누구나 이름을 적고 댓글을 달 수 있어요. 지우기는 주인장만.
+   주인장으로 로그인해서 달면 이름 칸 없이 "주인장" 표시가 붙어요.
+   (Supabase에 comments 표를 만들기 전에는 댓글 칸이 아예 안 보여요) */
+
+const COMMENT_NAME_KEY = 'minihome:commentName';
+const comments = new Map();  // 'post:글id' 같은 이름표 → [댓글, …]
+let commentsReady = false;
+
+async function reloadComments() {
+  try {
+    const list = await Store.listComments();
+    comments.clear();
+    list.forEach((c) => {
+      if (!comments.has(c.target)) comments.set(c.target, []);
+      comments.get(c.target).push(c);
+    });
+    commentsReady = true;
+  } catch {
+    commentsReady = false;
+  }
+  renderGuestbook();
+  renderBoard();
+  renderGallery();
+}
+
+function commentCount(target) {
+  return commentsReady ? comments.get(target)?.length || 0 : 0;
+}
+
+// 방명록·사진·글을 지울 때 거기 달린 댓글도 같이 지워요
+function forgetComments(target) {
+  if (!commentCount(target)) return;
+  comments.delete(target);
+  Store.removeCommentsFor(target);
+}
+
+// 댓글 목록 + 쓰는 칸
+//   folded: true 이면 "댓글 달기"를 눌러야 쓰는 칸이 열려요 (방명록처럼 글이 많은 곳)
+//   title:  위에 붙일 제목 (예: COMMENT)
+//   onChange: 댓글이 달리거나 지워진 뒤에 할 일 (숫자 고치기 같은 것)
+function commentSection(target, { folded = false, title = '', onChange = () => {} } = {}) {
+  const wrap = el('div', 'comments');
+  if (!commentsReady) return wrap;
+
+  const heading = title ? el('p', 'comment-title') : null;
+  const list = el('ul', 'comment-list');
+  const form = el('form', 'comment-form');
+  const mine = canWrite();
+
+  const nameInput = el('input', 'comment-input comment-name-input');
+  nameInput.type = 'text';
+  nameInput.placeholder = '이름';
+  nameInput.maxLength = 20;
+  nameInput.value = localGet(COMMENT_NAME_KEY) || '';
+  nameInput.setAttribute('aria-label', '댓글 쓴 사람 이름');
+  nameInput.hidden = mine;  // 주인장은 이름 대신 "주인장" 표시
+
+  const msgInput = el('input', 'comment-input comment-msg-input');
+  msgInput.type = 'text';
+  msgInput.placeholder = mine ? '주인장 댓글 달기' : '댓글을 남겨 주세요';
+  msgInput.maxLength = 300;
+  msgInput.setAttribute('aria-label', '댓글 내용');
+
+  const submit = el('button', 'mini-btn', '달기');
+  submit.type = 'submit';
+  const status = el('p', 'comment-status');
+  status.setAttribute('aria-live', 'polite');
+  form.append(nameInput, msgInput, submit, status);
+
+  const toggle = folded ? button('', 'comment-toggle', () => {
+    form.hidden = !form.hidden;
+    if (!form.hidden) (nameInput.hidden || nameInput.value ? msgInput : nameInput).focus();
+    drawCount();
+  }) : null;
+  if (folded) form.hidden = true;
+
+  function drawCount() {
+    const n = commentCount(target);
+    if (heading) heading.textContent = n ? `${title} (${n})` : title;
+    if (toggle) toggle.textContent = form.hidden ? '↳ 댓글 달기' : '닫기';
+  }
+
+  function drawList() {
+    const items = comments.get(target) || [];
+    list.replaceChildren(...items.map((c) => {
+      const li = el('li', c.byOwner ? 'comment is-owner' : 'comment');
+      const head = el('div', 'comment-head');
+      head.append(el('strong', 'comment-name', c.name));
+      if (c.byOwner) head.append(el('span', 'comment-badge', '주인장'));
+      head.append(el('span', 'comment-date', formatDateTime(c.createdAt)));
+      if (canWrite()) {
+        head.append(confirmButton('삭제', 'gb-del', '정말 삭제?', async () => {
+          if (await Store.removeComment(c.id)) {
+            comments.set(target, (comments.get(target) || []).filter((x) => x.id !== c.id));
+            drawList();
+            onChange();
+          } else {
+            ownerMessage('댓글을 지우지 못했어요 ✕', { stay: true });
+          }
+        }));
+      }
+      li.append(head, el('p', 'comment-text', c.message));
+      return li;
+    }));
+    list.hidden = items.length === 0;
+    drawCount();
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const byOwner = canWrite();
+    const name = byOwner ? (state.ownerName || '주인장').trim().slice(0, 20) || '주인장' : nameInput.value.trim();
+    const message = msgInput.value.trim();
+    if (!name) { nameInput.focus(); return; }
+    if (!message) { msgInput.focus(); return; }
+
+    submit.disabled = true;
+    status.textContent = '다는 중…';
+    const added = await Store.addComment(target, name, message, byOwner);
+    submit.disabled = false;
+    if (!added) {
+      status.textContent = '댓글을 달지 못했어요. 잠시 뒤에 다시 해 주세요.';
+      return;
+    }
+    status.textContent = '';
+    if (!byOwner) localSet(COMMENT_NAME_KEY, name);
+    if (!comments.has(target)) comments.set(target, []);
+    comments.get(target).push(added);
+    msgInput.value = '';
+    drawList();
+    onChange();
+  });
+
+  drawList();
+  if (heading) wrap.append(heading);
+  wrap.append(list);
+  if (toggle) wrap.append(toggle);
+  wrap.append(form);
+  return wrap;
+}
+
 async function reloadGuestbook() {
   try {
     state.guestbook = await Store.listGuestbook();
@@ -1511,6 +1663,7 @@ function renderGuestbook() {
       info.append(confirmButton('삭제', 'gb-del', '정말 삭제?', async () => {
         if (await Store.removeGuestbook(entry.id)) {
           state.guestbook = state.guestbook.filter((e) => e.id !== entry.id);
+          forgetComments(`guestbook:${entry.id}`);
           renderGuestbook();
         } else {
           ownerMessage('방명록 글을 지우지 못했어요 ✕', { stay: true });
@@ -1519,7 +1672,7 @@ function renderGuestbook() {
     }
 
     head.append(el('strong', '', entry.name), info);
-    article.append(head, el('p', 'gb-body', entry.message));
+    article.append(head, el('p', 'gb-body', entry.message), commentSection(`guestbook:${entry.id}`, { folded: true }));
     return article;
   }));
   if (entries.length === 0) $('gb-list').append(el('p', 'empty', '아직 방명록이 없어요. 첫 한 줄을 남겨 주세요 ^_^'));
@@ -2565,6 +2718,7 @@ async function init() {
   renderAll();
   countVisit();
   reloadGuestbook();
+  reloadComments();
   setupPlayer();  // 곡이 있으면 유튜브 화면을 미리 준비해 둬요 (누르면 바로 나오게)
 }
 
