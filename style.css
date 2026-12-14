@@ -417,6 +417,7 @@ a { color: var(--sky-deep); }
   aspect-ratio: auto;
   display: block;
   padding: 0;
+  background: #fff;  /* 투명한 사진(GIF 등)은 하얀 바탕 위에 */
 }
 
 .profile-photo img {
@@ -1101,6 +1102,15 @@ body.editing .banner-list {
   background-size: 12px 12px;
 }
 
+/* 사진이 있으면: 테두리가 사진에 딱 붙고(그만큼 사각형이 작아져요), 투명한 부분은 하얗게 */
+.ns-photo:has(img) {
+  width: 110px;
+  padding: 0;
+  background: #fff;
+}
+
+.ns-photo.is-small:has(img) { width: 66px; }
+
 button.ns-photo { cursor: zoom-in; }
 
 .ns-photo img {
@@ -1307,6 +1317,14 @@ button.ns-photo { cursor: zoom-in; }
   padding: 2px;
   overflow: hidden;
   background: var(--ns-soft);
+}
+
+/* 대화 프로필 사진도: 테두리가 사진에 딱 붙고, 투명한 부분은 하얗게 */
+.ns-avatar:has(img) {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: #fff;
 }
 
 .ns-avatar img {
