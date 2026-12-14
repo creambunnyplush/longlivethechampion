@@ -417,35 +417,178 @@ const RichText = (() => {
     return box;
   }
 
+  return { render, looksLikeHTML };
+})();
+
+/* ---------- 게시판 HTML 블록 ----------
+   쓴 HTML 코드를 고친 그대로 보여 줘요 (<style>, 배경 그림, 글꼴, 스크립트까지).
+   대신 홈피와 분리된 칸(iframe) 안에서 보여 줘서,
+   블록 안의 꾸밈이 홈피 모양을 망가뜨리거나 주인장 로그인 정보에 손대지 못해요.
+   칸 높이는 안의 내용에 맞춰 저절로 늘었다 줄었다 해요. */
+const HtmlBlock = (() => {
+  const frames = new Set();
+
+  // 칸 안에서 "내 높이는 몇 px이에요" 하고 알려 오면 칸 높이를 맞춰요
+  window.addEventListener('message', (event) => {
+    const height = event.data && event.data.htmlBlockHeight;
+    if (typeof height !== 'number' || !Number.isFinite(height)) return;
+    for (const frame of frames) {
+      if (!frame.isConnected) { frames.delete(frame); continue; }
+      if (frame.contentWindow === event.source) {
+        frame.style.height = `${Math.min(Math.max(Math.ceil(height), 20), 40000)}px`;
+      }
+    }
+  });
+
+  // 블록 앞뒤에 붙는 기본 틀: 홈피 글꼴·글자색, 링크는 새 탭, 사진 퍼오기가 잘 되게
+  const HEAD = '<!DOCTYPE html><html><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    + '<meta name="referrer" content="no-referrer">'
+    + '<base target="_blank">'
+    + '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@latest/dist/galmuri.css">'
+    + '<style>html,body{margin:0;background:transparent}'
+    + 'body{display:flow-root;font-family:"Galmuri11",sans-serif;font-size:12px;line-height:1.7;color:#2d3b4a;word-break:break-word}'
+    + 'img{max-width:100%}</style></head><body>';
+  const TAIL = '<script>(function(){var last=0;function send(){var b=document.body;if(!b)return;'
+    + 'var h=Math.max(b.scrollHeight,b.getBoundingClientRect().bottom+(parseFloat(getComputedStyle(b).marginBottom)||0));'
+    + 'h=Math.ceil(h);if(h!==last){last=h;parent.postMessage({htmlBlockHeight:h},"*");}}'
+    + 'if(window.ResizeObserver)new ResizeObserver(send).observe(document.body);'
+    + 'addEventListener("load",send);setTimeout(send,300);send();})();<\/script></body></html>';
+
+  function render(code) {
+    const frame = document.createElement('iframe');
+    frame.className = 'html-block';
+    frame.title = 'HTML 블록';
+    // 스크립트는 돌지만 홈피와는 다른 곳으로 취급돼요 (allow-same-origin 없음)
+    frame.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+    frame.referrerPolicy = 'no-referrer';
+    frame.srcdoc = HEAD + String(code ?? '') + TAIL;
+    frames.add(frame);
+    return frame;
+  }
+
   return { render };
 })();
 
-// 본문 쓰는 칸 위에 붙는 꾸미기 단추 + 미리보기
-function richToolbar(area) {
-  const SNIPPETS = [
-    ['굵게', '<b>', '</b>', '글자'],
-    ['기울임', '<i>', '</i>', '글자'],
-    ['밑줄', '<u>', '</u>', '글자'],
-    ['보라색', '<span style="color:#7b5ae0">', '</span>', '글자'],
-    ['크게', '<span style="font-size:20px">', '</span>', '글자'],
-    ['가운데', '<center>', '</center>', '글자'],
-    ['흐르는 글씨', '<marquee>', '</marquee>', '글자'],
-    ['링크', '<a href="https://">', '</a>', '글자'],
-    ['사진', '<img src="', '">', '사진 주소'],
-  ];
+// 게시판 글의 본문 형식: text(일반 글) / html(HTML 블록). 예전 글은 형식이 없어요
+function postFormat(post) {
+  if (post.format === 'text' || post.format === 'html') return post.format;
+  return RichText.looksLikeHTML(String(post.body || '')) ? 'html' : 'text';
+}
 
+// 게시판 글 본문을 화면에 붙일 상자로
+function renderPostBody(post) {
+  if (post.format === 'html') {
+    const box = el('div', 'post-html');
+    box.append(HtmlBlock.render(post.body));
+    return box;
+  }
+  if (post.format === 'text') {
+    const box = el('div', 'post-text');
+    box.textContent = String(post.body ?? '');  // 쓴 글자 그대로 (HTML도 글자로)
+    return box;
+  }
+  return RichText.render(post.body);  // 예전 글은 예전 방식 그대로
+}
+
+// HTML 꾸밈 단추들: 누르면 쓰는 칸에 코드를 끼워 넣어요 (고른 글자가 있으면 그 글자를 감싸요)
+const HTML_SNIPPETS = [
+  ['굵게', '<b>', '</b>', '글자'],
+  ['기울임', '<i>', '</i>', '글자'],
+  ['밑줄', '<u>', '</u>', '글자'],
+  ['보라색', '<span style="color:#7b5ae0">', '</span>', '글자'],
+  ['크게', '<span style="font-size:20px">', '</span>', '글자'],
+  ['가운데', '<center>', '</center>', '글자'],
+  ['흐르는 글씨', '<marquee>', '</marquee>', '글자'],
+  ['링크', '<a href="https://">', '</a>', '글자'],
+  ['사진', '<img src="', '">', '사진 주소'],
+];
+
+function snippetButtons(area, snippets) {
+  return snippets.map(([label, before, after, sample]) => button(label, 'mini-btn', () => {
+    const { selectionStart: s, selectionEnd: e, value } = area;
+    const inner = value.slice(s, e) || sample;
+    area.setRangeText(before + inner + after, s, e, 'end');
+    area.setSelectionRange(s + before.length, s + before.length + inner.length);
+    area.focus();
+    area.dispatchEvent(new Event('input'));
+  }));
+}
+
+// 게시판 본문 쓰는 칸: [일반 글] / [HTML 블록] 중에 골라서 써요
+//   일반 글   쓴 글자가 그대로 보여요 (엔터 = 줄바꿈, HTML 코드도 글자로)
+//   HTML 블록 코드가 고친 그대로 들어가요. [미리보기]로 손님에게 보일 모습을 봐요
+function postBodyEditor(existing) {
+  let format = existing ? postFormat(existing) : 'text';
+  let previewing = false;
+
+  const wrap = el('div', 'body-editor');
+  const head = el('div', 'body-editor-head');
+  const label = el('span', 'field-label', '내용');
+  const modes = el('div', 'mode-switch');
+  modes.setAttribute('role', 'group');
+  modes.setAttribute('aria-label', '본문 형식');
+  const textBtn = button('일반 글', 'mini-btn', () => setFormat('text'));
+  const htmlBtn = button('HTML 블록', 'mini-btn', () => setFormat('html'));
+  modes.append(textBtn, htmlBtn);
+  head.append(label, modes);
+
+  const area = textArea(existing?.body || '', '', () => {}, 12);
+  area.setAttribute('aria-label', '내용');
+
+  const tools = el('div', 'rich-buttons');
+  const snippets = snippetButtons(area, [...HTML_SNIPPETS, ['줄바꿈', '<br>\n', '', '']]);
+  const previewBtn = button('미리보기', 'mini-btn preview-btn', () => setPreview(!previewing));
+  tools.append(...snippets, previewBtn);
+
+  const hint = el('p', 'rich-hint');
+  const preview = el('div', 'rich-preview html-preview');
+  preview.hidden = true;
+
+  function setPreview(on) {
+    previewing = on && format === 'html';
+    area.hidden = previewing;
+    preview.hidden = !previewing;
+    snippets.forEach((b) => { b.hidden = previewing; });
+    previewBtn.textContent = previewing ? '← 코드 고치기' : '미리보기';
+    previewBtn.classList.toggle('is-on', previewing);
+    if (previewing) {
+      preview.replaceChildren(
+        el('span', 'rich-preview-label', '미리보기 · 손님에게 이렇게 보여요'),
+        area.value.trim() ? HtmlBlock.render(area.value) : el('p', 'empty', '(아직 비어 있어요)'),
+      );
+    } else {
+      preview.replaceChildren();
+      area.focus();
+    }
+  }
+
+  function setFormat(next) {
+    format = next;
+    const html = format === 'html';
+    textBtn.setAttribute('aria-pressed', String(!html));
+    htmlBtn.setAttribute('aria-pressed', String(html));
+    area.classList.toggle('code-area', html);
+    area.spellcheck = !html;
+    area.placeholder = html ? '<div style="color:#7b5ae0">HTML 코드를 적거나 붙여 넣어요</div>' : '내용을 적어요';
+    tools.hidden = !html;
+    hint.textContent = html
+      ? 'HTML 코드가 고친 그대로 들어가요. <style>, 배경 그림, 글꼴도 다 돼요. '
+        + '줄을 바꾸려면 <br>을 넣어요. [미리보기]를 누르면 손님에게 보일 모습을 볼 수 있어요.'
+      : '쓴 글자가 그대로 보여요. 엔터를 치면 줄이 바뀌어요. (HTML 코드도 글자 그대로 보여요)';
+    if (previewing) setPreview(false);
+  }
+
+  setFormat(format);
+  wrap.append(head, hint, tools, area, preview);
+  return { element: wrap, area, format: () => format };
+}
+
+// 다이어리 본문 쓰는 칸 위에 붙는 꾸미기 단추 + 미리보기
+function richToolbar(area) {
   const wrap = el('div', 'rich-tools');
   const buttons = el('div', 'rich-buttons');
-  SNIPPETS.forEach(([label, before, after, sample]) => {
-    buttons.append(button(label, 'mini-btn', () => {
-      const { selectionStart: s, selectionEnd: e, value } = area;
-      const inner = value.slice(s, e) || sample;
-      area.setRangeText(before + inner + after, s, e, 'end');
-      area.setSelectionRange(s + before.length, s + before.length + inner.length);
-      area.focus();
-      area.dispatchEvent(new Event('input'));
-    }));
-  });
+  buttons.append(...snippetButtons(area, HTML_SNIPPETS));
 
   const preview = el('div', 'rich-preview');
   preview.hidden = true;
@@ -2530,7 +2673,7 @@ function makePostView(id) {
     );
   }
 
-  article.append(head, RichText.render(post.body), actions, commentSection(`post:${post.id}`, { title: 'COMMENT' }));
+  article.append(head, renderPostBody(post), actions, commentSection(`post:${post.id}`, { title: 'COMMENT' }));
   return article;
 }
 
@@ -2552,7 +2695,7 @@ function makePostForm(id) {
   const title = textInput(existing?.title || '', '제목', () => {});
   title.required = true;
   title.maxLength = 100;
-  const body = textArea(existing?.body || '', '내용을 적어요', () => {}, 12);
+  const editor = postBodyEditor(existing);
 
   const actions = el('div', 'form-actions');
   const submit = el('button', 'btn', existing ? '수정하기' : '올리기');
@@ -2565,12 +2708,11 @@ function makePostForm(id) {
     submit,
   );
 
-  const rich = richToolbar(body);
-  form.append(field('카테고리', cat), field('제목', title), rich.tools, field('내용', body), rich.preview, actions);
+  form.append(field('카테고리', cat), field('제목', title), editor.element, actions);
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const data = { catId: cat.value || null, title: title.value.trim(), body: body.value };
+    const data = { catId: cat.value || null, title: title.value.trim(), body: editor.area.value, format: editor.format() };
     let postId;
     if (existing) {
       Object.assign(existing, data, { updatedAt: new Date().toISOString() });
