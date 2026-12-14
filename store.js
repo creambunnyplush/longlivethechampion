@@ -59,6 +59,15 @@ const Store = (() => {
     return id;
   }
 
+  // 늘 같은 이름으로 덮어쓰는 사진 (사이트 아이콘 · 링크 미리보기용)
+  // 바뀌면 금방 퍼지도록 5분만 기억하게 해요
+  async function putSiteImage(name, blob) {
+    const { error } = await db.storage
+      .from(BUCKET)
+      .upload(name, blob, { contentType: blob.type, cacheControl: '300', upsert: true });
+    if (error) throw error;
+  }
+
   // 사진 id → 누구나 볼 수 있는 사진 주소
   async function photoURL(id) {
     return db.storage.from(BUCKET).getPublicUrl(id).data.publicUrl;
@@ -177,7 +186,7 @@ const Store = (() => {
 
   return {
     init, load, save,
-    addPhoto, photoURL, photoDownloadURL, removePhoto,
+    addPhoto, putSiteImage, photoURL, photoDownloadURL, removePhoto,
     listGuestbook, addGuestbook, removeGuestbook,
     listComments, addComment, removeComment, removeCommentsFor,
     countVisit,

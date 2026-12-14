@@ -27,6 +27,7 @@ const DEFAULTS = {
   ],
   profileIntro: '여기에 나를 소개하는 글을 자유롭게 적어요.',
   profilePhoto: null,
+  siteIcon: null,  // 사이트 아이콘·링크 미리보기를 어느 프로필 사진으로 만들었는지
   diary: [
     {
       id: 'diary-1',
@@ -988,6 +989,71 @@ async function renderProfilePhoto() {
     box.textContent = editing ? '사진을 올려 주세요' : '';
   }
   $('profile-photo-remove').hidden = !id;
+  showSiteIcon();
+  syncSiteIcon();
+}
+
+/* ---------- 8-1. 사이트 아이콘 · 링크 미리보기 사진 ----------
+   프로필 사진을 정사각형으로 잘라서, 늘 같은 이름의 파일 2개로 저장소에 덮어써요.
+     site-icon.png    (192×192)  브라우저 탭 아이콘 · 휴대폰 홈 화면 아이콘
+     site-preview.jpg (600×600)  카톡 등에 주소를 붙였을 때 뜨는 미리보기 사진
+   index.html 머리말이 이 두 주소를 가리켜요. (카톡은 홈피 코드를 실행하지 않아서 주소가 늘 같아야 해요)
+   주인장이 로그인해 있을 때 프로필 사진이 바뀌었으면 알아서 새로 만들어요. */
+const SITE_ICON = 'site-icon.png';
+const SITE_PREVIEW = 'site-preview.jpg';
+
+// 사진 가운데를 정사각형으로 잘라 size×size 이미지 파일로
+function squareImage(img, size, type, quality) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (type === 'image/jpeg') {
+    ctx.fillStyle = '#fff';  // 투명한 부분은 하얗게
+    ctx.fillRect(0, 0, size, size);
+  }
+  const side = Math.min(img.naturalWidth, img.naturalHeight);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('이미지를 만들지 못했어요'))), type, quality);
+  });
+}
+
+let siteIconBusy = false;
+
+async function syncSiteIcon() {
+  const id = state.profilePhoto || null;
+  if (!canWrite() || siteIconBusy || state.siteIcon === id) return;
+  siteIconBusy = true;
+  try {
+    if (id) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.src = await Store.photoURL(id);
+      await img.decode();
+      await Store.putSiteImage(SITE_ICON, await squareImage(img, 192, 'image/png'));
+      await Store.putSiteImage(SITE_PREVIEW, await squareImage(img, 600, 'image/jpeg', 0.88));
+    } else {
+      await Store.removePhoto(SITE_ICON);
+      await Store.removePhoto(SITE_PREVIEW);
+    }
+    state.siteIcon = id;
+    await Store.save('siteIcon', id);  // 조용히 저장 (저장 알림 없이)
+    showSiteIcon();
+  } catch (error) {
+    console.warn('사이트 아이콘을 만들지 못했어요:', error);
+  } finally {
+    siteIconBusy = false;
+  }
+}
+
+// 탭 아이콘을 지금 프로필 사진에 맞게 (예전 아이콘이 브라우저에 남아 있어도 새것으로 바꿔요)
+async function showSiteIcon() {
+  let href = '';
+  if (state.siteIcon) href = `${await Store.photoURL(SITE_ICON)}?v=${encodeURIComponent(state.siteIcon)}`;
+  else if (state.profilePhoto) href = await Store.photoURL(state.profilePhoto);  // 아직 아이콘을 못 만들었으면 프로필 사진 그대로
+  if (href && $('site-icon').getAttribute('href') !== href) $('site-icon').href = href;
 }
 
 $('profile-photo-btn').addEventListener('click', () => $('profile-photo-input').click());
