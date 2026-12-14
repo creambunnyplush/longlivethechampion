@@ -50,6 +50,7 @@ const DEFAULTS = {
       },
     ],
   },
+  myBanner: null,                          // 친구들이 가져가는 내 배너 (사진 id)
   banners: [],                             // 홈 아래 링크 배너 [{ id, image(사진 id), link, name }]
   bgm: { tracks: [] },                     // 유튜브 플레이리스트 [{ id, videoId, title, artist }]
   dday: { left: '', right: '', date: '' }, // 하트 왼쪽·오른쪽 이름, date: 'YYYY-MM-DD' (사귄 날)
@@ -1069,6 +1070,144 @@ $('photo-input').addEventListener('change', async (event) => {
    움직이는 GIF 배너도 그대로 움직이도록 원본 그대로 올려요. */
 
 const MAX_BANNER_MB = 10;
+const SITE_URL = 'https://longlivethechampion.my/';  // 내 배너를 가져간 친구들이 걸 주소
+
+// 배너 그림 올리기: 브라우저가 바로 보여 줄 수 있는 그림은 원본 그대로 (GIF도 계속 움직여요)
+async function uploadBannerImage(file) {
+  if (file.size > MAX_BANNER_MB * 1024 * 1024) throw new Error(`배너 이미지가 너무 커요 (${MAX_BANNER_MB}MB까지).`);
+  let blob;
+  try {
+    blob = WEB_TYPES.includes(file.type) ? file : await shrinkImage(file, 600, 0.92, true);
+  } catch {
+    throw new Error(PHOTO_HELP);
+  }
+  try {
+    return await Store.addPhoto(blob);
+  } catch {
+    throw new Error(UPLOAD_HELP);
+  }
+}
+
+// 글자를 클립보드에 복사 (안 되는 브라우저는 옛날 방식으로)
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = el('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    Object.assign(area.style, { position: 'fixed', top: '0', left: '0', opacity: '0' });
+    document.body.append(area);
+    area.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    area.remove();
+    return ok;
+  }
+}
+
+// 누르면 복사하고, 잠깐 "복사했어요 ✓"로 바뀌는 버튼
+function copyButton(label, getText) {
+  let timer = null;
+  const b = button(label, 'mini-btn', async () => {
+    const ok = await copyText(await getText());
+    b.textContent = ok ? '복사했어요 ✓' : '복사하지 못했어요 ✕';
+    clearTimeout(timer);
+    timer = setTimeout(() => { b.textContent = label; }, 1600);
+  });
+  return b;
+}
+
+/* 내 배너: 친구들이 가져가서 자기 홈피에 거는 배너
+   · 손님: 배너 그림 + 홈피 주소, [주소 복사] [배너 코드 복사] [이미지 저장]
+   · 꾸미기 모드: 올리기 · 바꾸기 · 지우기 */
+async function renderMyBanner() {
+  const sec = $('my-banner-sec');
+  const box = $('my-banner');
+  const id = state.myBanner;
+  sec.hidden = !editing && !id;
+
+  const preview = el('div', 'banner-preview my-banner-img');
+  const info = el('div', 'my-banner-info');
+  box.replaceChildren(preview, info);
+
+  if (id) {
+    const url = await Store.photoURL(id);
+    if (state.myBanner !== id) return;  // 그 사이에 바뀌었으면 그만
+    const img = el('img', 'banner-img');
+    img.src = url;
+    img.alt = 'longlivethechampion 배너';
+    preview.append(img);
+
+    // 옛날 홈피 방식 그대로: <a href="홈피 주소"><img src="배너 주소"></a>
+    const code = () => {
+      const size = img.naturalWidth ? ` width="${img.naturalWidth}" height="${img.naturalHeight}"` : '';
+      return `<a href="${SITE_URL}" target="_blank"><img src="${url}" alt="longlivethechampion"${size}></a>`;
+    };
+    const ext = (id.split('.').pop() || 'png').toLowerCase();
+    const save = el('a', 'mini-btn', '이미지 저장');
+    save.href = await Store.photoDownloadURL(id, `longlivethechampion-banner.${ext}`);
+    save.setAttribute('download', '');
+
+    const tools = el('div', 'my-banner-tools');
+    tools.append(copyButton('주소 복사', () => SITE_URL), copyButton('배너 코드 복사', code), save);
+    info.append(el('p', 'my-banner-url', SITE_URL), tools, el('p', 'banner-tip', '가져가서 링크해 주세요 ♥'));
+  } else {
+    preview.classList.add('is-empty');
+    preview.textContent = '내 배너';
+    info.append(el('p', 'banner-tip', '아직 내 배너가 없어요. 친구들이 가져갈 배너를 올려 보세요.'));
+  }
+
+  if (!editing) return;
+
+  // 꾸미기 모드: 올리기 · 바꾸기 · 지우기
+  const fileInput = el('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.hidden = true;
+  const status = el('p', 'banner-status');
+  status.setAttribute('aria-live', 'polite');
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    status.textContent = '배너 올리는 중…';
+    let image;
+    try {
+      image = await uploadBannerImage(file);
+    } catch (error) {
+      status.textContent = error.message;
+      return;
+    }
+    const old = state.myBanner;
+    state.myBanner = image;
+    if (await saveNow('myBanner')) {
+      if (old) Store.removePhoto(old);
+    } else {
+      state.myBanner = old;
+      Store.removePhoto(image);
+      status.textContent = '저장하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.';
+      return;
+    }
+    renderMyBanner();
+  });
+
+  const edit = el('div', 'item-tools my-banner-edit');
+  edit.append(button(id ? '배너 바꾸기' : '내 배너 올리기', 'mini-btn', () => fileInput.click()));
+  if (id) {
+    edit.append(confirmButton('지우기', 'mini-btn danger', '정말 지울까요?', async () => {
+      const old = state.myBanner;
+      state.myBanner = null;
+      if (await saveNow('myBanner')) Store.removePhoto(old);
+      else state.myBanner = old;
+      renderMyBanner();
+    }));
+  }
+  info.append(edit, status, fileInput);
+  if (!id) info.append(el('p', 'banner-tip', '보통 200×40 이나 88×31 크기예요. 움직이는 GIF도 그대로 움직여요.'));
+}
 
 // 주소를 안전하게: http(s)만 허용하고, https:// 를 안 붙였으면 붙여 줘요
 function safeLink(raw) {
@@ -1190,21 +1329,14 @@ function makeBannerForm() {
       linkInput.focus();
       return;
     }
-    if (picked.size > MAX_BANNER_MB * 1024 * 1024) {
-      status.textContent = `배너 이미지가 너무 커요 (${MAX_BANNER_MB}MB까지).`;
-      return;
-    }
-
     submit.disabled = true;
     status.textContent = '배너 올리는 중…';
     let image;
     try {
-      // 브라우저가 바로 보여 줄 수 있는 그림은 원본 그대로 (GIF도 계속 움직여요)
-      const blob = WEB_TYPES.includes(picked.type) ? picked : await shrinkImage(picked, 600, 0.92, true);
-      image = await Store.addPhoto(blob);
-    } catch {
+      image = await uploadBannerImage(picked);
+    } catch (error) {
       submit.disabled = false;
-      status.textContent = UPLOAD_HELP;
+      status.textContent = error.message;
       return;
     }
 
@@ -2844,6 +2976,7 @@ function renderAll() {
   renderFreeText('profile-intro', 'profileIntro', '나를 소개하는 글');
   renderDiary();
   renderGallery();
+  renderMyBanner();
   renderBanners();
   renderBoard();
   renderGuestbook();

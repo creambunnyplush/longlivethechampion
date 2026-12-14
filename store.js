@@ -64,6 +64,11 @@ const Store = (() => {
     return db.storage.from(BUCKET).getPublicUrl(id).data.publicUrl;
   }
 
+  // 누르면 열리지 않고 바로 "저장"되는 주소 (내 배너 이미지 저장 버튼용)
+  async function photoDownloadURL(id, fileName) {
+    return db.storage.from(BUCKET).getPublicUrl(id, { download: fileName || true }).data.publicUrl;
+  }
+
   // 지우기에 실패해도 화면이 멈추지 않게, 성공 여부만 돌려줘요
   async function removePhoto(id) {
     const { error } = await db.storage.from(BUCKET).remove([id]);
@@ -172,7 +177,7 @@ const Store = (() => {
 
   return {
     init, load, save,
-    addPhoto, photoURL, removePhoto,
+    addPhoto, photoURL, photoDownloadURL, removePhoto,
     listGuestbook, addGuestbook, removeGuestbook,
     listComments, addComment, removeComment, removeCommentsFor,
     countVisit,
