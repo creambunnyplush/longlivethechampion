@@ -165,19 +165,274 @@ a { color: var(--sky-deep); }
   border: 0;
 }
 
-/* 글쓰기 칸 위 꾸미기 단추 */
-.rich-tools { display: grid; gap: 4px; }
+/* 보이는 대로 꾸민 글: 빈칸을 여러 개 쳐도 쓴 그대로 보여요 */
+.post-text.rich.keep-spaces { white-space: pre-wrap; }
 
-.rich-buttons {
+/* ---------- 글쓰기 칸 (게시판·다이어리) ----------
+   위에 기능별로 묶은 아이콘 단추줄, 아래에 쓰는 칸 */
+.body-editor {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.editor-shell {
+  min-width: 0;
+  background: #fff;
+  border: 2px solid var(--line);
+}
+
+.editor-shell:focus-within { border-color: var(--purple-line); }
+
+.editor-toolbar {
+  background: var(--sky-soft);
+  border-bottom: 2px solid var(--line);
+}
+
+.tool-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 0;
+  padding: 3px 2px;
+}
+
+.tool-row + .tool-row { border-top: 1px solid var(--line); }
+
+/* 비슷한 기능끼리 묶은 칸: 묶음 사이에 세로줄 */
+.tool-group {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0 3px;
+}
+
+.tool-group + .tool-group { border-left: 1px solid var(--line); }
+
+.tool-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 26px;
+  padding: 0 2px;
+  font: inherit;
+  color: var(--sky-deep);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.tool-btn:hover:not(:disabled),
+.tool-btn.is-open { background: #fff; }
+
+.tool-btn:active:not(:disabled) { transform: translate(1px, 1px); }
+
+.tool-btn[aria-pressed="true"],
+.tool-btn[aria-pressed="true"]:hover {
+  color: #fff;
+  background: var(--purple);
+}
+
+.tool-btn:disabled { opacity: 0.35; cursor: default; }
+
+.tool-btn:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: -2px;
+}
+
+/* 아이콘에 마우스를 올리면 이름이 나와요 */
+@media (hover: hover) {
+  .tool-btn[data-tip]:hover::after {
+    content: attr(data-tip);
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 50%;
+    z-index: 30;
+    transform: translateX(-50%);
+    padding: 3px 7px;
+    font-size: 11px;
+    font-weight: 400;
+    font-style: normal;
+    line-height: 1.4;
+    white-space: nowrap;
+    color: #fff;
+    background: var(--purple-deep);
+    pointer-events: none;
+  }
+}
+
+.tool-btn:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  z-index: 30;
+  transform: translateX(-50%);
+  padding: 3px 7px;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--purple-deep);
+  pointer-events: none;
+}
+
+.tool-btn svg { display: block; }
+
+.tool-text {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.tool-text.is-bold { font-weight: 700; }
+.tool-text.is-italic { font-style: italic; }
+.tool-text.is-underline { text-decoration: underline; text-underline-offset: 2px; }
+.tool-text.is-strike { text-decoration: line-through; }
+
+.tool-color {
+  display: inline-grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.tool-color-bar { width: 14px; height: 4px; }
+
+/* 단추를 누르면 열리는 작은 칸 (링크·사진·영상·글자색·글자 크기) */
+.tool-pop {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--purple-soft);
+  border-bottom: 2px dashed var(--purple-line);
+}
+
+.tool-pop-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--purple-deep);
+}
+
+.tool-pop-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tool-pop-row .edit-input {
+  flex: 1 1 200px;
+  background: #fff;
+}
+
+.tool-pop-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.swatches {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.rich-buttons .mini-btn.is-on {
-  color: #fff;
-  background: var(--purple);
+.swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: pointer;
 }
+
+.swatch:hover,
+.swatch:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--purple);
+}
+
+.size-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.size-btn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 8px;
+}
+
+.size-sample { line-height: 1.1; color: var(--purple); }
+
+/* 보이는 대로 쓰는 칸: 글 보기와 똑같은 모양 */
+.wysiwyg {
+  position: relative;
+  min-height: 220px;
+  max-height: 70vh;
+  padding: 10px 12px;
+  overflow: auto;
+  line-height: 1.7;
+  outline: none;
+}
+
+.wysiwyg.is-empty::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.wysiwyg details {
+  padding: 2px 8px;
+  border: 1px dashed var(--line);
+}
+
+/* 쓰는 칸에서는 흐르는 글씨가 멈춰 있어요 (손님에게는 흘러가요) */
+.wysiwyg .ed-marquee {
+  position: relative;
+  margin: 6px 0;
+  padding: 2px 8px;
+  background: var(--purple-soft);
+  border: 1px dashed var(--purple-line);
+}
+
+.wysiwyg .ed-marquee::after {
+  content: '← 흐르는 글씨';
+  position: absolute;
+  top: -8px;
+  right: 6px;
+  padding: 0 4px;
+  font-size: 9px;
+  line-height: 14px;
+  color: var(--purple);
+  background: #fff;
+  pointer-events: none;
+}
+
+.editor-shell .edit-area {
+  min-height: 240px;
+  background: #fff;
+  border: 0;
+}
+
+.html-preview { padding: 10px 12px; }
+
+.editor-status {
+  margin: 0;
+  font-size: 11px;
+  color: var(--purple);
+}
+
+.editor-status:empty { display: none; }
 
 .rich-hint {
   margin: 0;
@@ -186,45 +441,12 @@ a { color: var(--sky-deep); }
   color: var(--muted);
 }
 
-.rich-preview {
-  padding: 10px 12px;
-  background: #fff;
-  border: 2px dashed var(--purple-line);
-}
-
 .rich-preview-label {
   display: block;
   margin-bottom: 6px;
   font-size: 11px;
   color: var(--purple);
 }
-
-/* 게시판 본문 쓰는 칸: [일반 글] / [HTML 블록] */
-.body-editor {
-  display: grid;
-  gap: 6px;
-}
-
-.body-editor-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-}
-
-.mode-switch {
-  display: flex;
-  gap: 8px;
-}
-
-.mode-switch .mini-btn[aria-pressed="true"] {
-  --bc: var(--purple-deep);
-  --inset: 0 0 0 0 transparent;
-  color: #fff;
-  background: var(--purple);
-}
-
-.rich-buttons .mini-btn.preview-btn { font-weight: 700; }
 
 /* HTML 블록 쓰는 칸: 코드가 잘 보이게 고정폭 글꼴, 줄은 자동으로 안 꺾어요 */
 .edit-area.code-area {

@@ -372,6 +372,13 @@ const RichText = (() => {
     const next = sibling(src, 'nextSibling');
     const atStart = prev ? (isBlock(prev) || tagOf(prev) === 'br') : true;
     const atEnd = next ? isBlock(next) : true;
+    if (enterIsSpace) {
+      // 붙여 넣은 웹페이지·HTML 블록 코드: 엔터는 그냥 빈칸이에요 (줄 사이 빈칸만 있는 조각은 버려요)
+      text = text.replace(/[ \t]*\r?\n[ \t]*/g, ' ');
+      if (!text.trim() && (atStart || atEnd)) return;
+      out.append(text);
+      return;
+    }
     if (atStart) text = text.replace(/^[ \t]*\r?\n/, '');
     if (atEnd) text = text.replace(/\r?\n[ \t]*$/, '');
 
@@ -404,16 +411,25 @@ const RichText = (() => {
   }
 
   // 본문 글을 화면에 붙일 상자로 만들어요
-  function render(text, className = 'post-text') {
+  //   mode 'auto'  예전 글: HTML이 없으면 글자 그대로, 엔터는 줄바꿈
+  //        'html'  늘 HTML로 읽어요 (보이는 대로 꾸민 글), 엔터는 줄바꿈
+  //        'paste' 늘 HTML로 읽고, 엔터는 빈칸 (붙여 넣은 웹페이지·HTML 블록 코드)
+  let enterIsSpace = false;
+  function render(text, className = 'post-text', mode = 'auto') {
     const box = el('div', className);
     const body = String(text ?? '');
-    if (!looksLikeHTML(body)) {
+    if (mode === 'auto' && !looksLikeHTML(body)) {
       box.textContent = body;  // HTML이 없으면 예전처럼 글자 그대로
       return box;
     }
     box.classList.add('rich');
     const doc = new DOMParser().parseFromString(body, 'text/html');  // 화면 밖에서만 읽어서, 이 단계에선 아무것도 실행되지 않아요
-    copyChildren(doc.body, box, false);
+    enterIsSpace = mode === 'paste';
+    try {
+      copyChildren(doc.body, box, false);
+    } finally {
+      enterIsSpace = false;
+    }
     return box;
   }
 
@@ -470,88 +486,821 @@ const HtmlBlock = (() => {
   return { render };
 })();
 
-// 게시판 글의 본문 형식: text(일반 글) / html(HTML 블록). 예전 글은 형식이 없어요
-function postFormat(post) {
-  if (post.format === 'text' || post.format === 'html') return post.format;
-  return RichText.looksLikeHTML(String(post.body || '')) ? 'html' : 'text';
-}
-
-// 게시판 글 본문을 화면에 붙일 상자로
+// 글(게시판·다이어리) 본문 형식
+//   rich  보이는 대로 꾸민 글. 꾸민 HTML을 저장하고, 보여 줄 땐 안전 거르개를 거쳐요
+//   html  HTML 블록. 코드를 고친 그대로, 홈피와 분리된 칸 안에서 보여 줘요
+//   text  글자 그대로 (잠깐 쓰던 형식이에요. 고치면 rich로 바뀌어요)
+//   없음  예전 글. 예전 방식 그대로 보여 줘요
 function renderPostBody(post) {
+  const body = String(post.body ?? '');
   if (post.format === 'html') {
     const box = el('div', 'post-html');
-    box.append(HtmlBlock.render(post.body));
+    box.append(HtmlBlock.render(body));
     return box;
   }
-  if (post.format === 'text') {
-    const box = el('div', 'post-text');
-    box.textContent = String(post.body ?? '');  // 쓴 글자 그대로 (HTML도 글자로)
+  if (post.format === 'rich') {
+    const box = RichText.render(body, 'post-text', 'html');
+    box.classList.add('keep-spaces');
     return box;
   }
-  return RichText.render(post.body);  // 예전 글은 예전 방식 그대로
+  if (post.format === 'text') return el('div', 'post-text', body);
+  return RichText.render(body);
 }
 
-// HTML 꾸밈 단추들: 누르면 쓰는 칸에 코드를 끼워 넣어요 (고른 글자가 있으면 그 글자를 감싸요)
-const HTML_SNIPPETS = [
-  ['굵게', '<b>', '</b>', '글자'],
-  ['기울임', '<i>', '</i>', '글자'],
-  ['밑줄', '<u>', '</u>', '글자'],
-  ['보라색', '<span style="color:#7b5ae0">', '</span>', '글자'],
-  ['크게', '<span style="font-size:20px">', '</span>', '글자'],
-  ['가운데', '<center>', '</center>', '글자'],
-  ['흐르는 글씨', '<marquee>', '</marquee>', '글자'],
-  ['링크', '<a href="https://">', '</a>', '글자'],
-  ['사진', '<img src="', '">', '사진 주소'],
+const escHTML = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// 링크·사진 주소: https:// 를 안 붙였으면 붙여 줘요
+function fixURL(text) {
+  const url = String(text || '').trim();
+  if (!url) return '';
+  if (/^(https?:|mailto:|#)/i.test(url)) return url;
+  if (url.startsWith('//')) return `https:${url}`;
+  return `https://${url}`;
+}
+
+// 유튜브 주소(또는 퍼가기 코드)에서 영상 번호를 꺼내 퍼가기 주소로 만들어요
+function youtubeEmbed(input) {
+  const text = String(input || '').trim();
+  const src = (text.match(/src=["']([^"']+)["']/i) || [])[1] || text;
+  const m = src.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#\s]*&)?v=|embed\/|shorts\/|live\/))([\w-]{6,})/i);
+  return m ? `https://www.youtube.com/embed/${m[1]}` : '';
+}
+
+/* ---------- 도트 아이콘 ----------
+   '#'이 칠한 칸이에요. 한 칸을 화면에서 2px로 그려서 홈피처럼 도트 느낌이 나요. */
+const PIXEL_ICONS = {
+  quote: [
+    '.###..###.',
+    '.###..###.',
+    '.###..###.',
+    '...#....#.',
+    '..#....#..',
+    '.#....#...',
+  ],
+  code: [
+    '..##....##..',
+    '.##......##.',
+    '##........##',
+    '.##......##.',
+    '..##....##..',
+  ],
+  hr: [
+    '#.........#',
+    '###########',
+    '#.........#',
+  ],
+  ul: [
+    '#..########',
+    '...........',
+    '...........',
+    '...........',
+    '#..########',
+    '...........',
+    '...........',
+    '...........',
+    '#..########',
+  ],
+  ol: [
+    '.#.........',
+    '##.........',
+    '.#..#######',
+    '.#.........',
+    '###........',
+    '...........',
+    '##.........',
+    '..#........',
+    '.#..#######',
+    '#..........',
+    '###........',
+  ],
+  left: [
+    '###########',
+    '...........',
+    '#######....',
+    '...........',
+    '###########',
+    '...........',
+    '#######....',
+  ],
+  center: [
+    '###########',
+    '...........',
+    '..#######..',
+    '...........',
+    '###########',
+    '...........',
+    '..#######..',
+  ],
+  right: [
+    '###########',
+    '...........',
+    '....#######',
+    '...........',
+    '###########',
+    '...........',
+    '....#######',
+  ],
+  undo: [
+    '...#.....',
+    '..##.....',
+    '.######..',
+    '..##...#.',
+    '...#....#',
+    '........#',
+    '.......#.',
+    '..#####..',
+  ],
+  table: [
+    '##########',
+    '#..#..#..#',
+    '#..#..#..#',
+    '##########',
+    '#..#..#..#',
+    '#..#..#..#',
+    '##########',
+  ],
+  image: [
+    '###########',
+    '#.........#',
+    '#......##.#',
+    '#......##.#',
+    '#...#.....#',
+    '#..###..#.#',
+    '#.#########',
+    '###########',
+  ],
+  video: [
+    '.#########.',
+    '#.........#',
+    '#...#.....#',
+    '#...##....#',
+    '#...###...#',
+    '#...##....#',
+    '#...#.....#',
+    '#.........#',
+    '.#########.',
+  ],
+  link: [
+    '.###...###.',
+    '#.........#',
+    '#..#####..#',
+    '#.........#',
+    '.###...###.',
+  ],
+  size: [
+    '#####....',
+    '..#......',
+    '..#..###.',
+    '..#...#..',
+    '..#...#..',
+  ],
+  fold: [
+    '#..........',
+    '##..#######',
+    '#..........',
+    '...........',
+    '....#######',
+    '...........',
+    '....#######',
+  ],
+  marquee: [
+    '..#........',
+    '.##........',
+    '#######.###',
+    '.##........',
+    '..#........',
+  ],
+  br: [
+    '........#',
+    '........#',
+    '..#.....#',
+    '.##.....#',
+    '#########',
+    '.##......',
+    '..#......',
+  ],
+  eye: [
+    '...#####...',
+    '.##.....##.',
+    '#...###...#',
+    '#...###...#',
+    '.##.....##.',
+    '...#####...',
+  ],
+};
+PIXEL_ICONS.redo = PIXEL_ICONS.undo.map((row) => [...row].reverse().join(''));
+
+function pixelIcon(name) {
+  const rows = PIXEL_ICONS[name];
+  const ns = 'http://www.w3.org/2000/svg';
+  let d = '';
+  rows.forEach((row, y) => {
+    row.replace(/#+/g, (run, x) => {
+      d += `M${x} ${y}h${run.length}v1h-${run.length}z`;
+      return run;
+    });
+  });
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${rows[0].length} ${rows.length}`);
+  svg.setAttribute('width', rows[0].length * 2);
+  svg.setAttribute('height', rows.length * 2);
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('fill', 'currentColor');
+  svg.append(path);
+  return svg;
+}
+
+function textIcon(text, className = '') {
+  const span = el('span', `tool-text ${className}`.trim(), text);
+  span.setAttribute('aria-hidden', 'true');
+  return span;
+}
+
+const TEXT_COLORS = [
+  ['보라', '#7b5ae0'], ['진한 보라', '#5a3dbf'], ['하늘', '#2a9fd8'], ['파랑', '#2a5fbf'],
+  ['분홍', '#e0559b'], ['빨강', '#e04848'], ['주황', '#f08a24'], ['초록', '#3aa55a'],
+  ['회색', '#8a97a5'], ['기본 글자색', '#2d3b4a'],
 ];
 
-function snippetButtons(area, snippets) {
-  return snippets.map(([label, before, after, sample]) => button(label, 'mini-btn', () => {
-    const { selectionStart: s, selectionEnd: e, value } = area;
-    const inner = value.slice(s, e) || sample;
-    area.setRangeText(before + inner + after, s, e, 'end');
-    area.setSelectionRange(s + before.length, s + before.length + inner.length);
-    area.focus();
-    area.dispatchEvent(new Event('input'));
-  }));
-}
+// 글자 크기: 브라우저의 font size 1~6 자리를 빌려 쓰고, 바로 px 크기로 바꿔 둬요
+const TEXT_SIZES = [['아주 작게', 9], ['작게', 11], ['보통', 12], ['크게', 16], ['아주 크게', 22], ['왕 크게', 30]];
+const SIZE_WORDS = ['x-small', 'small', 'medium', 'large', 'x-large', 'xx-large', 'xxx-large'];
 
-// 게시판 본문 쓰는 칸: [일반 글] / [HTML 블록] 중에 골라서 써요
-//   일반 글   쓴 글자가 그대로 보여요 (엔터 = 줄바꿈, HTML 코드도 글자로)
-//   HTML 블록 코드가 고친 그대로 들어가요. [미리보기]로 손님에게 보일 모습을 봐요
-function postBodyEditor(existing) {
-  let format = existing ? postFormat(existing) : 'text';
+/* ---------- 글쓰기 칸 (게시판·다이어리) ----------
+   위에 기능별로 묶은 아이콘 단추줄이 있어요. 아이콘에 마우스를 올리면 이름이 나와요.
+   평소엔 보이는 대로 꾸미는 칸이고, [HTML]을 누르면 코드를 직접 쓰는 HTML 블록이 돼요.
+   HTML 블록일 때는 같은 단추가 코드를 끼워 넣고, [미리보기]로 손님에게 보일 모습을 봐요. */
+function bodyEditor(existing, placeholder = '내용을 적어요') {
+  let format = existing?.format === 'html' ? 'html' : 'rich';
   let previewing = false;
+  let lastRange = null;  // 보이는 대로 칸에서 마지막으로 고른 자리 (팝업에 글자를 치면 잃어버리니까 기억해 둬요)
+  let pendingSize = 12;
+  let lastColor = TEXT_COLORS[0][1];
 
   const wrap = el('div', 'body-editor');
-  const head = el('div', 'body-editor-head');
-  const label = el('span', 'field-label', '내용');
-  const modes = el('div', 'mode-switch');
-  modes.setAttribute('role', 'group');
-  modes.setAttribute('aria-label', '본문 형식');
-  const textBtn = button('일반 글', 'mini-btn', () => setFormat('text'));
-  const htmlBtn = button('HTML 블록', 'mini-btn', () => setFormat('html'));
-  modes.append(textBtn, htmlBtn);
-  head.append(label, modes);
+  const shell = el('div', 'editor-shell');
+  const bar = el('div', 'editor-toolbar');
+  bar.setAttribute('role', 'toolbar');
+  bar.setAttribute('aria-label', '글 꾸미기');
+  const pop = el('div', 'tool-pop');
+  pop.hidden = true;
 
-  const area = textArea(existing?.body || '', '', () => {}, 12);
-  area.setAttribute('aria-label', '내용');
+  const rich = el('div', 'post-text rich keep-spaces wysiwyg');
+  rich.contentEditable = 'true';
+  rich.spellcheck = false;
+  rich.setAttribute('role', 'textbox');
+  rich.setAttribute('aria-multiline', 'true');
+  rich.setAttribute('aria-label', '내용');
+  rich.dataset.placeholder = placeholder;
 
-  const tools = el('div', 'rich-buttons');
-  const snippets = snippetButtons(area, [...HTML_SNIPPETS, ['줄바꿈', '<br>\n', '', '']]);
-  const previewBtn = button('미리보기', 'mini-btn preview-btn', () => setPreview(!previewing));
-  tools.append(...snippets, previewBtn);
+  const area = textArea('', '<div style="color:#7b5ae0">HTML 코드를 적거나 붙여 넣어요</div>', () => {}, 14);
+  area.classList.add('code-area');
+  area.spellcheck = false;
+  area.setAttribute('aria-label', 'HTML 코드');
 
-  const hint = el('p', 'rich-hint');
-  const preview = el('div', 'rich-preview html-preview');
+  const preview = el('div', 'html-preview');
   preview.hidden = true;
+  const hint = el('p', 'rich-hint');
+  const status = el('p', 'editor-status');
+  status.setAttribute('role', 'status');
+
+  /* --- 보이는 대로 칸 --- */
+
+  // 저장된 글 → 보이는 대로 칸에 넣을 HTML
+  function editorHTMLFrom(post) {
+    if (!post || post.format === 'html') return '';
+    const body = String(post.body ?? '');
+    if (post.format === 'text') return escHTML(body);
+    return RichText.render(body, '', post.format === 'rich' ? 'html' : 'auto').innerHTML;
+  }
+
+  // 칸 안에서 고치기 쉽게: 접은 글은 펼치고, 흐르는 글씨는 멈춘 상자로 보여 줘요
+  function prepareRich() {
+    rich.querySelectorAll('details').forEach((d) => { d.open = true; });
+    rich.querySelectorAll('marquee').forEach((m) => {
+      const box = el('div', 'ed-marquee');
+      for (const a of [...m.attributes]) {
+        box.setAttribute(a.name === 'style' ? 'style' : `data-m-${a.name}`, a.value);
+      }
+      box.append(...m.childNodes);
+      m.replaceWith(box);
+    });
+    fixSizes();
+    markEmpty();
+  }
+
+  // 글자 크기 자리표(font size 1~7)를 진짜 px 크기로 바꿔요
+  function fixSizes() {
+    rich.querySelectorAll('font[size]').forEach((f) => {
+      const n = Number(f.getAttribute('size'));
+      const px = (TEXT_SIZES[n - 1] || [])[1] || pendingSize;
+      const span = el('span');
+      span.style.fontSize = `${px}px`;
+      if (f.getAttribute('color')) span.style.color = f.getAttribute('color');
+      span.append(...f.childNodes);
+      f.replaceWith(span);
+    });
+    rich.querySelectorAll('[style*="font-size"]').forEach((n) => {
+      const i = SIZE_WORDS.indexOf(n.style.fontSize);
+      if (i >= 0) n.style.fontSize = `${(TEXT_SIZES[i] || [])[1] || pendingSize}px`;
+    });
+  }
+
+  function markEmpty() {
+    const empty = !rich.textContent.trim() && !rich.querySelector('img, iframe, hr, table, li');
+    rich.classList.toggle('is-empty', empty);
+    return empty;
+  }
+
+  function richValue() {
+    fixSizes();
+    if (markEmpty()) return '';
+    const copy = rich.cloneNode(true);
+    copy.querySelectorAll('details').forEach((d) => d.removeAttribute('open'));
+    copy.querySelectorAll('div.ed-marquee').forEach((box) => {
+      const m = document.createElement('marquee');
+      for (const a of [...box.attributes]) {
+        if (a.name === 'style') m.setAttribute('style', a.value);
+        else if (a.name.startsWith('data-m-')) m.setAttribute(a.name.slice(7), a.value);
+      }
+      m.append(...box.childNodes);
+      box.replaceWith(m);
+    });
+    return copy.innerHTML;
+  }
+
+  function selectionInRich() {
+    const sel = getSelection();
+    if (!sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+    return rich.contains(range.commonAncestorContainer) ? range : null;
+  }
+
+  // 단추를 누르면: 칸으로 돌아가서 기억해 둔 자리를 다시 고르고, 명령을 실행해요
+  function exec(command, value = null, css = false) {
+    // 팝업 칸에 글자를 치다 왔으면, 칸으로 돌아올 때 커서가 맨 앞으로 가 버려요. 그래서 기억해 둔 자리로 돌려놔요
+    const stayed = document.activeElement === rich && selectionInRich();
+    rich.focus();
+    if (lastRange && !stayed) {
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(lastRange);
+    }
+    document.execCommand('styleWithCSS', false, css);
+    document.execCommand(command, false, value);
+    fixSizes();
+    markEmpty();
+    updateStates();
+  }
+
+  // 표·영상·접은 글·흐르는 글씨처럼 한 줄을 통째로 차지하는 것은 지금 줄 아래에 끼워 넣어요
+  // (브라우저 기본 기능으로 넣으면 줄 중간에서 모양이 깨져서 직접 넣어요)
+  const BLOCK_TAG = /^(div|p|h[1-6]|blockquote|pre|ul|ol|table|details|hr|iframe|figure|center|marquee)$/i;
+  const isBlockNode = (node) => node.nodeType === 1 && BLOCK_TAG.test(node.localName);
+
+  function insertBlock(html, keepSelection = false) {
+    const stayed = document.activeElement === rich && selectionInRich();
+    rich.focus();
+    const range = stayed || lastRange;
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const nodes = [...tpl.content.childNodes];
+    if (range && !range.collapsed && !keepSelection) range.deleteContents();
+
+    let top = range && rich.contains(range.endContainer) ? range.endContainer : null;
+    while (top && top !== rich && top.parentNode !== rich) top = top.parentNode;
+    if (!top || top === rich) {
+      rich.append(...nodes);
+    } else if (isBlockNode(top)) {
+      const emptyLine = top.localName === 'div' && !top.textContent.trim() && !top.querySelector('img, iframe, table, hr');
+      if (emptyLine) top.replaceWith(...nodes);
+      else top.after(...nodes);
+    } else {
+      // 글자가 칸에 바로 놓인 줄: 줄 끝(다음 줄바꿈)까지 가서 그 뒤에 넣어요
+      while (top.nextSibling && !isBlockNode(top.nextSibling) && top.nextSibling.nodeName !== 'BR') top = top.nextSibling;
+      if (top.nextSibling && top.nextSibling.nodeName === 'BR') top = top.nextSibling;
+      top.after(...nodes);
+    }
+
+    // 아래에 빈 줄을 하나 두고 커서를 거기로 옮겨요
+    const next = el('div');
+    next.append(el('br'));
+    nodes[nodes.length - 1].after(next);
+    const caret = document.createRange();
+    caret.setStart(next, 0);
+    caret.collapse(true);
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(caret);
+    lastRange = caret.cloneRange();
+    markEmpty();
+    updateStates();
+  }
+
+  function selectedHTML() {
+    const range = selectionInRich() || lastRange;
+    if (!range || range.collapsed) return '';
+    const box = el('div');
+    box.append(range.cloneContents());
+    return box.innerHTML;
+  }
+
+  const isOn = (command) => {
+    try { return document.queryCommandState(command); } catch { return false; }
+  };
+  const blockIs = (tag) => {
+    try { return String(document.queryCommandValue('formatBlock')).toLowerCase() === tag; } catch { return false; }
+  };
+  const insideTag = (tag) => {
+    const range = selectionInRich();
+    let node = range && range.startContainer;
+    while (node && node !== rich) {
+      if (node.nodeType === 1 && node.localName === tag) return true;
+      node = node.parentNode;
+    }
+    return false;
+  };
+  const toggleBlock = (tag) => exec('formatBlock', blockIs(tag) || insideTag(tag) ? 'div' : tag);
+
+  /* --- HTML 코드 칸 --- */
+
+  // 고른 글자가 있으면 그 글자를 감싸고, 없으면 보기 글자를 넣어서 골라 둬요 (Ctrl+Z로 되돌릴 수 있어요)
+  function insertCode(before, after = '', sample = '') {
+    area.focus();
+    const { selectionStart: s, selectionEnd: e, value } = area;
+    const inner = value.slice(s, e) || sample;
+    const text = before + inner + after;
+    if (!document.execCommand('insertText', false, text)) {
+      area.setRangeText(text, s, e, 'end');
+      area.dispatchEvent(new Event('input'));
+    }
+    area.setSelectionRange(s + before.length, s + before.length + inner.length);
+  }
+
+  // 보이는 대로 → 코드로 바꿀 때 줄을 나눠서 읽기 쉽게
+  const prettyHTML = (html) => html.replace(
+    /(<\/(?:div|p|h[1-6]|blockquote|pre|ul|ol|li|table|tr|details|summary|marquee)>|<br\s*\/?>|<hr\s*\/?>)(?!\n)/gi,
+    '$1\n',
+  );
+
+  /* --- 사진 올리기 (사진 단추 · 붙여 넣기 · 끌어다 놓기) --- */
+
+  async function uploadImage(file) {
+    status.textContent = '사진을 올리는 중이에요…';
+    try {
+      const id = await uploadSmall(file, 1200, true);
+      const src = await Store.photoURL(id);
+      status.textContent = '';
+      return src;
+    } catch (err) {
+      status.textContent = err.message || UPLOAD_HELP;
+      return '';
+    }
+  }
+
+  function insertImage(src) {
+    if (!src) return;
+    if (format === 'html') insertCode(`<img src="${escHTML(src)}">`);
+    else exec('insertHTML', `<img src="${escHTML(src)}" alt="">`);
+  }
+
+  rich.addEventListener('paste', async (event) => {
+    const data = event.clipboardData;
+    if (!data) return;
+    const html = data.getData('text/html');
+    const file = [...data.files].find((f) => f.type.startsWith('image/'));
+    event.preventDefault();
+    if (file && !html) {
+      const range = selectionInRich()?.cloneRange();
+      insertImageAt(range, await uploadImage(file));
+      return;
+    }
+    // 웹페이지에서 복사한 글은 홈피에서 보일 모습 그대로 걸러서 넣어요
+    const clean = html
+      ? RichText.render(html, '', 'paste').innerHTML
+      : escHTML(data.getData('text/plain')).replace(/\r?\n/g, '<br>');
+    if (clean) exec('insertHTML', clean);
+  });
+
+  rich.addEventListener('drop', async (event) => {
+    const file = [...(event.dataTransfer?.files || [])].find((f) => f.type.startsWith('image/'));
+    if (!file) return;
+    event.preventDefault();  // 사진 파일을 놓으면 그 자리에 올려서 넣어요 (페이지가 사진으로 넘어가지 않게)
+    const at = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+    insertImageAt(at && rich.contains(at.startContainer) ? at : null, await uploadImage(file));
+  });
+
+  // 사진을 올리는 동안 커서가 움직였어도, 붙여 넣은(놓은) 자리에 넣어요
+  function insertImageAt(range, src) {
+    if (!src) return;
+    rich.focus();
+    if (range) {
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      lastRange = range;
+    }
+    insertImage(src);
+  }
+
+  rich.addEventListener('input', () => { fixSizes(); markEmpty(); });
+
+  /* --- 팝업 (링크·사진·영상·글자색·글자 크기) --- */
+
+  // 팝업 안에서 엔터를 쳐도 글 전체가 올라가지 않게 해요
+  function popInput(placeholder, onEnter) {
+    const input = el('input', 'edit-input');
+    input.type = 'text';
+    input.placeholder = placeholder;
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') { event.preventDefault(); onEnter(); }
+    });
+    return input;
+  }
+
+  function openPop(name, build) {
+    if (!pop.hidden && pop.dataset.name === name) { closePop(); return; }
+    // 칸에서 고른 자리를 팝업 열기 전에 기억해 둬요
+    const range = selectionInRich();
+    if (range) lastRange = range.cloneRange();
+    pop.dataset.name = name;
+    pop.replaceChildren(...build());
+    pop.hidden = false;
+    buttons.forEach((b, t) => b.classList.toggle('is-open', t.id === name));
+    const first = pop.querySelector('input:not([type=file])');
+    if (first) first.focus();
+  }
+
+  function closePop() {
+    pop.hidden = true;
+    pop.dataset.name = '';
+    pop.replaceChildren();
+    buttons.forEach((b) => b.classList.remove('is-open'));
+  }
+
+  pop.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    closePop();
+    (format === 'html' ? area : rich).focus();
+  });
+
+  const popTitle = (text) => el('p', 'tool-pop-title', text);
+  const popRow = (...nodes) => {
+    const row = el('div', 'tool-pop-row');
+    row.append(...nodes);
+    return row;
+  };
+
+  function linkPop() {
+    const hasText = format === 'html' ? area.selectionStart !== area.selectionEnd : !!selectedHTML();
+    const url = popInput('https://', () => ok());
+    const label = popInput('보일 글자 (안 쓰면 주소가 그대로 보여요)', () => ok());
+    const ok = () => {
+      const href = fixURL(url.value);
+      if (!href) { url.focus(); return; }
+      const text = label.value.trim() || href;
+      closePop();
+      if (format === 'html') insertCode(`<a href="${escHTML(href)}">`, '</a>', text);
+      else if (hasText) exec('createLink', href);
+      else exec('insertHTML', `<a href="${escHTML(href)}">${escHTML(text)}</a>`);
+    };
+    const nodes = [popTitle(hasText ? '고른 글자에 링크를 걸어요' : '링크 넣기'), popRow(url, button('넣기', 'mini-btn', ok))];
+    if (!hasText) nodes.splice(2, 0, popRow(label));
+    return nodes;
+  }
+
+  function imagePop() {
+    const url = popInput('https://… 사진 주소', () => ok());
+    const ok = () => {
+      const src = fixURL(url.value);
+      if (!src) { url.focus(); return; }
+      closePop();
+      insertImage(src);
+    };
+    const file = el('input');
+    file.type = 'file';
+    file.accept = 'image/*';
+    file.hidden = true;
+    const pick = button('내 컴퓨터에서 사진 고르기', 'mini-btn', () => file.click());
+    file.addEventListener('change', async () => {
+      const chosen = file.files[0];
+      if (!chosen) return;
+      pick.disabled = true;
+      const src = await uploadImage(chosen);
+      closePop();
+      insertImage(src);
+    });
+    return [
+      popTitle('사진 넣기'),
+      popRow(pick, file),
+      popRow(url, button('넣기', 'mini-btn', ok)),
+      el('p', 'tool-pop-hint', '인터넷 사진은 사진 위에서 오른쪽 클릭 → [이미지 주소 복사]로 주소를 얻을 수 있어요. 사진을 칸에 바로 붙여 넣거나 끌어다 놓아도 돼요.'),
+    ];
+  }
+
+  function videoPop() {
+    const url = popInput('유튜브 영상 주소 (https://youtu.be/…)', () => ok());
+    const note = el('p', 'tool-pop-hint', '영상 주소창의 주소나 [공유]에 나오는 주소를 그대로 붙여 넣어요.');
+    const ok = () => {
+      const src = youtubeEmbed(url.value);
+      if (!src) { note.textContent = '유튜브 영상 주소가 아닌 것 같아요. 다시 확인해 주세요.'; url.focus(); return; }
+      closePop();
+      if (format === 'html') {
+        insertCode(`<iframe width="560" height="315" src="${src}" title="유튜브 영상" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`);
+      } else {
+        insertBlock(`<iframe class="rich-video" src="${src}" title="유튜브 영상" allowfullscreen></iframe>`);
+      }
+    };
+    return [popTitle('유튜브 영상 넣기'), popRow(url, button('넣기', 'mini-btn', ok)), note];
+  }
+
+  function colorPop() {
+    const grid = el('div', 'swatches');
+    TEXT_COLORS.forEach(([name, hex]) => {
+      const swatch = button('', 'swatch', () => {
+        lastColor = hex;
+        colorBar.style.background = hex;
+        closePop();
+        if (format === 'html') insertCode(`<span style="color:${hex}">`, '</span>', '글자');
+        else exec('foreColor', hex, true);
+      });
+      swatch.style.background = hex;
+      swatch.title = name;
+      swatch.setAttribute('aria-label', name);
+      grid.append(swatch);
+    });
+    return [popTitle('글자색 (글자를 고르고 눌러요)'), grid];
+  }
+
+  function sizePop() {
+    const list = el('div', 'size-list');
+    TEXT_SIZES.forEach(([name, px], i) => {
+      const b = button('', 'mini-btn size-btn', () => {
+        closePop();
+        if (format === 'html') {
+          insertCode(`<span style="font-size:${px}px">`, '</span>', '글자');
+          return;
+        }
+        pendingSize = px;
+        exec('fontSize', String(i + 1));
+      });
+      const sample = el('span', 'size-sample', '가');
+      sample.style.fontSize = `${px}px`;
+      b.append(sample, el('span', '', name));
+      list.append(b);
+    });
+    return [popTitle('글자 크기 (글자를 고르고 눌러요)'), list];
+  }
+
+  /* --- 단추 목록 --- */
+
+  const colorIcon = () => {
+    const box = el('span', 'tool-color');
+    box.setAttribute('aria-hidden', 'true');
+    box.append(textIcon('A', 'is-bold'), colorBar);
+    return box;
+  };
+  const colorBar = el('span', 'tool-color-bar');
+  colorBar.style.background = lastColor;
+
+  const wrapCode = (before, after, sample = '글자') => () => insertCode(before, after, sample);
+
+  const TOOLS = [
+    // 첫째 줄: 글자 · 제목 · 문단 · 목록 · 정렬 · 되돌리기
+    [
+      [
+        { id: 'bold', tip: '굵게', icon: () => textIcon('B', 'is-bold'), rich: () => exec('bold'), on: () => isOn('bold'), code: wrapCode('<b>', '</b>') },
+        { id: 'italic', tip: '기울임', icon: () => textIcon('I', 'is-italic'), rich: () => exec('italic'), on: () => isOn('italic'), code: wrapCode('<i>', '</i>') },
+        { id: 'underline', tip: '밑줄', icon: () => textIcon('U', 'is-underline'), rich: () => exec('underline'), on: () => isOn('underline'), code: wrapCode('<u>', '</u>') },
+        { id: 'strike', tip: '취소선', icon: () => textIcon('S', 'is-strike'), rich: () => exec('strikeThrough'), on: () => isOn('strikeThrough'), code: wrapCode('<s>', '</s>') },
+      ],
+      [
+        { id: 'h1', tip: '큰 제목', icon: () => textIcon('H1'), rich: () => toggleBlock('h1'), on: () => blockIs('h1'), code: wrapCode('<h1>', '</h1>', '제목') },
+        { id: 'h2', tip: '중간 제목', icon: () => textIcon('H2'), rich: () => toggleBlock('h2'), on: () => blockIs('h2'), code: wrapCode('<h2>', '</h2>', '제목') },
+        { id: 'h3', tip: '작은 제목', icon: () => textIcon('H3'), rich: () => toggleBlock('h3'), on: () => blockIs('h3'), code: wrapCode('<h3>', '</h3>', '제목') },
+      ],
+      [
+        { id: 'quote', tip: '인용 상자', icon: () => pixelIcon('quote'), rich: () => toggleBlock('blockquote'), on: () => insideTag('blockquote'), code: wrapCode('<blockquote>', '</blockquote>') },
+        { id: 'code', tip: '코드 상자 (쓴 그대로)', icon: () => pixelIcon('code'), rich: () => toggleBlock('pre'), on: () => blockIs('pre'), code: wrapCode('<pre>', '</pre>') },
+        { id: 'hr', tip: '가로줄', icon: () => pixelIcon('hr'), rich: () => exec('insertHorizontalRule'), code: wrapCode('<hr>\n', '', '') },
+      ],
+      [
+        { id: 'ul', tip: '점 목록', icon: () => pixelIcon('ul'), rich: () => exec('insertUnorderedList'), on: () => isOn('insertUnorderedList'), code: wrapCode('<ul>\n  <li>', '</li>\n  <li>항목</li>\n</ul>\n', '항목') },
+        { id: 'ol', tip: '번호 목록', icon: () => pixelIcon('ol'), rich: () => exec('insertOrderedList'), on: () => isOn('insertOrderedList'), code: wrapCode('<ol>\n  <li>', '</li>\n  <li>항목</li>\n</ol>\n', '항목') },
+      ],
+      [
+        { id: 'left', tip: '왼쪽 맞춤', icon: () => pixelIcon('left'), rich: () => exec('justifyLeft', null, true), on: () => isOn('justifyLeft'), code: wrapCode('<div style="text-align:left">', '</div>') },
+        { id: 'center', tip: '가운데 맞춤', icon: () => pixelIcon('center'), rich: () => exec('justifyCenter', null, true), on: () => isOn('justifyCenter'), code: wrapCode('<div style="text-align:center">', '</div>') },
+        { id: 'right', tip: '오른쪽 맞춤', icon: () => pixelIcon('right'), rich: () => exec('justifyRight', null, true), on: () => isOn('justifyRight'), code: wrapCode('<div style="text-align:right">', '</div>') },
+      ],
+      [
+        { id: 'undo', tip: '되돌리기 (Ctrl+Z)', icon: () => pixelIcon('undo'), any: () => { (format === 'html' ? area : rich).focus(); document.execCommand('undo'); markEmpty(); } },
+        { id: 'redo', tip: '다시 하기 (Ctrl+Y)', icon: () => pixelIcon('redo'), any: () => { (format === 'html' ? area : rich).focus(); document.execCommand('redo'); markEmpty(); } },
+      ],
+    ],
+    // 둘째 줄: 표 · 넣기 · 글자색/크기 · 접기/흐르기 · HTML
+    [
+      [
+        {
+          id: 'table', tip: '표 넣기', icon: () => pixelIcon('table'),
+          rich: () => insertBlock(`<table><tbody><tr>${'<th>제목</th>'.repeat(3)}</tr>${`<tr>${'<td><br></td>'.repeat(3)}</tr>`.repeat(2)}</tbody></table>`, true),
+          code: wrapCode('<table>\n  <tr><th>제목</th><th>제목</th><th>제목</th></tr>\n  <tr><td>', '</td><td>내용</td><td>내용</td></tr>\n</table>\n', '내용'),
+        },
+      ],
+      [
+        { id: 'image', tip: '사진 넣기', icon: () => pixelIcon('image'), pop: imagePop },
+        { id: 'video', tip: '유튜브 영상 넣기', icon: () => pixelIcon('video'), pop: videoPop },
+        { id: 'link', tip: '링크 걸기', icon: () => pixelIcon('link'), pop: linkPop },
+      ],
+      [
+        { id: 'color', tip: '글자색', icon: colorIcon, pop: colorPop },
+        { id: 'size', tip: '글자 크기', icon: () => pixelIcon('size'), pop: sizePop },
+      ],
+      [
+        {
+          id: 'fold', tip: '접은 글 (눌러서 펼치기)', icon: () => pixelIcon('fold'),
+          rich: () => insertBlock(`<details open><summary>더 보기</summary><div>${selectedHTML() || '여기에 숨길 내용을 적어요'}</div></details>`),
+          code: wrapCode('<details>\n<summary>더 보기</summary>\n', '\n</details>\n', '숨길 내용'),
+        },
+        {
+          id: 'marquee', tip: '흐르는 글씨', icon: () => pixelIcon('marquee'),
+          rich: () => insertBlock(`<div class="ed-marquee">${selectedHTML() || '흐르는 글자'}</div>`),
+          code: wrapCode('<marquee>', '</marquee>', '흐르는 글자'),
+        },
+      ],
+      [
+        { id: 'br', tip: '줄바꿈 넣기 (<br>)', icon: () => pixelIcon('br'), htmlOnly: true, code: wrapCode('<br>\n', '', '') },
+        { id: 'html', tip: 'HTML 블록 (코드로 직접 쓰기)', icon: () => textIcon('HTML', 'is-bold'), any: () => setFormat(format === 'html' ? 'rich' : 'html'), on: () => format === 'html' },
+        { id: 'preview', tip: '미리보기 (손님에게 보일 모습)', icon: () => pixelIcon('eye'), htmlOnly: true, any: () => setPreview(!previewing), on: () => previewing },
+      ],
+    ],
+  ];
+
+  const buttons = new Map();  // 단추 정보 → 단추
+
+  function runTool(t) {
+    if (t.pop) { openPop(t.id, t.pop); return; }
+    closePop();
+    if (t.any) t.any();
+    else if (format === 'html') t.code?.();
+    else t.rich?.();
+  }
+
+  TOOLS.forEach((rowTools) => {
+    const row = el('div', 'tool-row');
+    rowTools.forEach((groupTools) => {
+      const group = el('div', 'tool-group');
+      groupTools.forEach((t) => {
+        const b = el('button', 'tool-btn');
+        b.type = 'button';
+        b.dataset.tip = t.tip;
+        b.setAttribute('aria-label', t.tip);
+        if (t.on) b.setAttribute('aria-pressed', 'false');
+        b.append(t.icon());
+        b.addEventListener('mousedown', (event) => event.preventDefault());  // 칸에서 고른 글자가 풀리지 않게
+        b.addEventListener('click', () => runTool(t));
+        buttons.set(t, b);
+        group.append(b);
+      });
+      row.append(group);
+    });
+    bar.append(row);
+  });
+
+  // 지금 고른 글자가 굵은지, 제목인지… 단추에 눌린 표시를 해 줘요
+  function updateStates() {
+    buttons.forEach((b, t) => {
+      if (!t.on) return;
+      const html = format === 'html';
+      const pressed = (t.id === 'html' || t.id === 'preview') ? t.on() : (!html && !!selectionInRich() && t.on());
+      b.setAttribute('aria-pressed', String(!!pressed));
+    });
+  }
+
+  let attached = false;
+  function onSelectionChange() {
+    if (!wrap.isConnected) {
+      if (attached) document.removeEventListener('selectionchange', onSelectionChange);
+      return;
+    }
+    attached = true;
+    const range = selectionInRich();
+    if (range) lastRange = range.cloneRange();
+    if (format === 'rich') updateStates();
+  }
+  document.addEventListener('selectionchange', onSelectionChange);
+
+  /* --- 형식 바꾸기 · 미리보기 --- */
 
   function setPreview(on) {
     previewing = on && format === 'html';
-    area.hidden = previewing;
+    area.hidden = format !== 'html' || previewing;
     preview.hidden = !previewing;
-    snippets.forEach((b) => { b.hidden = previewing; });
-    previewBtn.textContent = previewing ? '← 코드 고치기' : '미리보기';
-    previewBtn.classList.toggle('is-on', previewing);
+    buttons.forEach((b, t) => { b.disabled = previewing && t.id !== 'preview' && t.id !== 'html'; });
     if (previewing) {
       preview.replaceChildren(
         el('span', 'rich-preview-label', '미리보기 · 손님에게 이렇게 보여요'),
@@ -559,60 +1308,55 @@ function postBodyEditor(existing) {
       );
     } else {
       preview.replaceChildren();
-      area.focus();
     }
+    updateStates();
   }
 
-  function setFormat(next) {
+  function setFormat(next, first = false) {
+    if (!first && next === format) return;
+    if (!first && next === 'html') {
+      area.value = prettyHTML(richValue());
+    }
+    if (!first && next === 'rich') {
+      const code = area.value;
+      const lost = /<style|<script|<link|<svg|url\s*\(|\sclass\s*=/i.test(code);
+      if (lost && !window.confirm('보이는 대로 꾸미기로 바꾸면 <style>, 배경 그림, 스크립트 같은 코드는 빠져요.\n그래도 바꿀까요?')) return;
+      rich.innerHTML = RichText.render(code, '', 'paste').innerHTML;
+      prepareRich();
+    }
     format = next;
     const html = format === 'html';
-    textBtn.setAttribute('aria-pressed', String(!html));
-    htmlBtn.setAttribute('aria-pressed', String(html));
-    area.classList.toggle('code-area', html);
-    area.spellcheck = !html;
-    area.placeholder = html ? '<div style="color:#7b5ae0">HTML 코드를 적거나 붙여 넣어요</div>' : '내용을 적어요';
-    tools.hidden = !html;
-    hint.textContent = html
-      ? 'HTML 코드가 고친 그대로 들어가요. <style>, 배경 그림, 글꼴도 다 돼요. '
-        + '줄을 바꾸려면 <br>을 넣어요. [미리보기]를 누르면 손님에게 보일 모습을 볼 수 있어요.'
-      : '쓴 글자가 그대로 보여요. 엔터를 치면 줄이 바뀌어요. (HTML 코드도 글자 그대로 보여요)';
+    closePop();
     if (previewing) setPreview(false);
+    rich.hidden = html;
+    area.hidden = !html;
+    wrap.classList.toggle('is-html', html);
+    buttons.forEach((b, t) => { if (t.htmlOnly) b.hidden = !html; });
+    hint.textContent = html
+      ? 'HTML 블록: 코드가 고친 그대로 들어가요. <style>, 배경 그림, 글꼴도 다 돼요. '
+        + '줄을 바꾸려면 <br>을 넣어요. 눈 모양 [미리보기]를 누르면 손님에게 보일 모습을 볼 수 있어요. '
+        + '[HTML]을 다시 누르면 보이는 대로 꾸미기로 돌아가요.'
+      : '보이는 그대로 꾸며져요. 아이콘에 마우스를 올리면 이름이 나와요. '
+        + '글자를 고르고 단추를 누르면 그 글자만 꾸며져요. [HTML]을 누르면 코드로 직접 쓸 수 있어요.';
+    updateStates();
+    if (!first) (html ? area : rich).focus();
   }
 
-  setFormat(format);
-  wrap.append(head, hint, tools, area, preview);
-  return { element: wrap, area, format: () => format };
-}
+  if (format === 'html') area.value = String(existing?.body ?? '');
+  else {
+    rich.innerHTML = editorHTMLFrom(existing);
+    prepareRich();
+  }
+  setFormat(format, true);
 
-// 다이어리 본문 쓰는 칸 위에 붙는 꾸미기 단추 + 미리보기
-function richToolbar(area) {
-  const wrap = el('div', 'rich-tools');
-  const buttons = el('div', 'rich-buttons');
-  buttons.append(...snippetButtons(area, HTML_SNIPPETS));
-
-  const preview = el('div', 'rich-preview');
-  preview.hidden = true;
-  const update = () => {
-    preview.replaceChildren(
-      el('span', 'rich-preview-label', '미리보기'),
-      RichText.render(area.value || '(아직 비어 있어요)'),
-    );
+  shell.append(bar, pop, rich, area, preview);
+  wrap.append(el('span', 'field-label', '내용'), shell, status, hint);
+  return {
+    element: wrap,
+    value: () => (format === 'html' ? area.value : richValue()),
+    format: () => format,
+    focus: () => (format === 'html' ? area : rich).focus(),
   };
-  const toggle = button('미리보기', 'mini-btn', () => {
-    preview.hidden = !preview.hidden;
-    toggle.classList.toggle('is-on', !preview.hidden);
-    if (!preview.hidden) update();
-  });
-  area.addEventListener('input', () => { if (!preview.hidden) update(); });
-  buttons.append(toggle);
-
-  const hint = el('p', 'rich-hint',
-    'HTML을 쓸 수 있어요. 엔터를 치면 그대로 줄이 바뀌어요. '
-    + '유튜브 영상은 영상 아래 [공유 → 퍼가기]에 나오는 코드를 그대로 붙여 넣으면 돼요. '
-    + '사진 주소는 사진 위에서 오른쪽 클릭 → [이미지 주소 복사]로 얻을 수 있어요.');
-
-  wrap.append(buttons, hint);
-  return { tools: wrap, preview };
 }
 
 
@@ -1986,7 +2730,7 @@ function renderDiary() {
 
     const body = el('div', 'diary-body');
     if (entry.meta) body.append(el('p', 'diary-meta', entry.meta));
-    body.append(RichText.render(entry.body));
+    body.append(renderPostBody(entry));
 
     // 공유는 누구나, 수정·삭제는 주인장만
     const tools = el('div', 'item-tools');
@@ -2031,7 +2775,7 @@ function makeDiaryForm() {
   const title = textInput(existing?.title || '', '제목', () => {});
   title.required = true;
   title.maxLength = 100;
-  const body = textArea(existing?.body || '', '오늘 있었던 일을 적어요', () => {}, 8);
+  const editor = bodyEditor(existing, '오늘 있었던 일을 적어요');
 
   const actions = el('div', 'form-actions');
   const submit = el('button', 'btn', existing ? '수정하기' : '올리기');
@@ -2041,12 +2785,11 @@ function makeDiaryForm() {
     submit,
   );
 
-  const rich = richToolbar(body);
-  form.append(field('날짜', date), field('날씨·기분 (안 써도 돼요)', meta), field('제목', title), rich.tools, field('내용', body), rich.preview, actions);
+  form.append(field('날짜', date), field('날씨·기분 (안 써도 돼요)', meta), field('제목', title), editor.element, actions);
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const data = { date: date.value, meta: meta.value.trim(), title: title.value.trim(), body: body.value };
+    const data = { date: date.value, meta: meta.value.trim(), title: title.value.trim(), body: editor.value(), format: editor.format() };
     if (existing) {
       Object.assign(existing, data, { updatedAt: new Date().toISOString() });
     } else {
@@ -2695,7 +3438,7 @@ function makePostForm(id) {
   const title = textInput(existing?.title || '', '제목', () => {});
   title.required = true;
   title.maxLength = 100;
-  const editor = postBodyEditor(existing);
+  const editor = bodyEditor(existing);
 
   const actions = el('div', 'form-actions');
   const submit = el('button', 'btn', existing ? '수정하기' : '올리기');
@@ -2712,7 +3455,7 @@ function makePostForm(id) {
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const data = { catId: cat.value || null, title: title.value.trim(), body: editor.area.value, format: editor.format() };
+    const data = { catId: cat.value || null, title: title.value.trim(), body: editor.value(), format: editor.format() };
     let postId;
     if (existing) {
       Object.assign(existing, data, { updatedAt: new Date().toISOString() });
