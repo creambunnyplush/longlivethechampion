@@ -1130,12 +1130,23 @@ body.editing .bubble::after { display: none; }
 .comment-name { color: var(--sky-deep); }
 .comment.is-owner .comment-name { color: var(--purple); }
 
-.comment-badge {
-  padding: 0 4px;
-  font-size: 10px;
-  color: #fff;
-  background: var(--purple);
+/* 주인장 댓글 하트 (디데이 하트를 2배로: 픽셀이 또렷하게) */
+.comment-heart {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 16px;
 }
+
+.comment-heart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.comment-heart .h-left { fill: var(--purple); }
+.comment-heart .h-right { fill: var(--sky-strong); }
+.comment-heart .h-shine { fill: #fff; }
 
 .comment-date { margin-right: auto; }
 .comment-head .gb-del { margin-left: 0; }

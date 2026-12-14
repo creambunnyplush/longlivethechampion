@@ -1590,7 +1590,15 @@ function commentSection(target, { folded = false, title = '', onChange = () => {
       const li = el('li', c.byOwner ? 'comment is-owner' : 'comment');
       const head = el('div', 'comment-head');
       head.append(el('strong', 'comment-name', c.name));
-      if (c.byOwner) head.append(el('span', 'comment-badge', '주인장'));
+      if (c.byOwner) {
+        // 주인장 표시: 디데이처럼 보라·하늘 반반 하트
+        const heart = ddayHeart('comment-heart');
+        heart.removeAttribute('aria-hidden');
+        heart.setAttribute('role', 'img');
+        heart.setAttribute('aria-label', '주인장');
+        heart.title = '주인장';
+        head.append(heart);
+      }
       head.append(el('span', 'comment-date', formatDateTime(c.createdAt)));
       if (canWrite()) {
         head.append(confirmButton('삭제', 'gb-del', '정말 삭제?', async () => {
@@ -2234,8 +2242,9 @@ const DDAY_HEART_SVG = '<svg viewBox="0 0 10 8" shape-rendering="crispEdges">'
   + '<path class="h-right" d="M7 0h2v1H7zM6 1h4v1H6zM5 2h5v2H5zM5 4h4v1H5zM5 5h3v1H5zM5 6h2v1H5zM5 7h1v1H5z"/>'
   + '<path class="h-shine" d="M1 1h1v1H1z"/></svg>';
 
-function ddayHeart() {
-  const heart = el('span', 'dday-heart');
+// 디데이 · 주인장 댓글에 같이 써요
+function ddayHeart(className = 'dday-heart') {
+  const heart = el('span', className);
   heart.setAttribute('aria-hidden', 'true');
   heart.innerHTML = DDAY_HEART_SVG;
   return heart;
