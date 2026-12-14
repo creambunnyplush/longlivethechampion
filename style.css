@@ -445,7 +445,7 @@ a { color: var(--sky-deep); }
   --sc: var(--purple-line);
   --inset: inset 0 0 0 2px #fff, inset 0 0 0 4px var(--purple-line);
   position: relative;
-  margin-top: 9px;
+  margin-top: 6px;
   padding: 12px 16px 18px;
   text-align: center;
   color: var(--text);
