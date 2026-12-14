@@ -11,7 +11,6 @@
 
 const DEFAULTS = {
   ownerName: '크림',
-  ownerSub: 'since 2026.03.28',
   side: '안녕하세요, 크림이에요 ^_^\n놀러 와 줘서 고마워요.',
   welcome: 'longlivethechampion에 놀러 온 걸 환영해요.\n천천히 구경하고, 나가기 전에 방명록에 한 줄 남겨 주면 정말 기뻐요 ^_^',
   now: [
@@ -2426,7 +2425,6 @@ armButton($('clicker-photo-remove'), '정말?', async () => {
 
 function renderAll() {
   renderInlineText('owner-name', 'ownerName', '이름', 20);
-  renderInlineText('owner-sub', 'ownerSub', '이름 아래 한 줄', 30);
   renderFreeText('side-text', 'side', '나를 자유롭게 소개해요');
   renderProfilePhoto();
   renderFreeText('welcome-text', 'welcome', '손님에게 하고 싶은 인사');
