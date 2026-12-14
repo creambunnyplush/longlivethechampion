@@ -201,15 +201,19 @@
         <span class="bgm-label">♪ MINI BGM</span>
       </div>
       <div class="mini-body bgm-body">
-        <!-- 유튜브 화면 (곡이 없으면 ♪ 만 보여요) -->
-        <div class="bgm-screen">
-          <div id="bgm-player"></div>
-          <span class="bgm-screen-empty" id="bgm-screen-empty">♪</span>
+        <!-- 지금 곡: 작은 표지 + 제목·가수 -->
+        <div class="bgm-now">
+          <div class="bgm-cover" id="bgm-cover"><span class="bgm-cover-empty">♪</span></div>
+          <div class="bgm-now-text">
+            <p class="bgm-song" id="bgm-song"></p>
+            <p class="bgm-artist" id="bgm-artist"></p>
+          </div>
+          <!-- 유튜브 플레이어: 소리만 쓰고 화면은 숨겨요.
+               휴대폰에서 재생이 막히면 이 자리에 잠깐 나타나서 직접 누를 수 있어요 -->
+          <div class="bgm-hidden-player" id="bgm-hidden-player" aria-hidden="true"><div id="bgm-player"></div></div>
         </div>
 
         <div class="bgm-info">
-          <p class="bgm-song" id="bgm-song"></p>
-          <p class="bgm-artist" id="bgm-artist"></p>
           <div class="bgm-progress" id="bgm-progress" role="slider" tabindex="0" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="bgm-bar"></i></div>
           <div class="bgm-times"><span id="bgm-cur">00:00</span><span id="bgm-dur">00:00</span></div>
           <div class="bgm-controls">
@@ -248,6 +252,7 @@
       <div class="window-bar">
         <i class="win-btn heart" aria-hidden="true"><svg viewBox="0 0 7 6"><path d="M1 0h2v1H1zM4 0h2v1H4zM0 1h7v2H0zM1 3h5v1H1zM2 4h3v1H2zM3 5h1v1H3z"/></svg></i>
         <span class="bgm-label">✦ CLICK ME</span>
+        <span class="bar-count" id="clicker-count" aria-live="polite"></span>
       </div>
       <div class="mini-body clicker-body">
         <button class="clicker-stage" id="clicker-stage" type="button" aria-label="꾹 눌러 보세요">
@@ -263,7 +268,6 @@
             </svg>
           </span>
         </button>
-        <p class="clicker-count" id="clicker-count" aria-live="polite"></p>
         <div class="clicker-sounds" id="clicker-sounds" role="group" aria-label="효과음 고르기"></div>
         <div class="owner-only photo-tools">
           <button class="mini-btn" type="button" id="clicker-photo-btn">사진 바꾸기</button>

@@ -53,7 +53,7 @@ const DEFAULTS = {
   },
   bgm: { tracks: [] },                     // 유튜브 플레이리스트 [{ id, videoId, title, artist }]
   dday: { title: '', date: '' },           // date: 'YYYY-MM-DD' (사귄 날)
-  clicker: { image: null, sound: 'squishy' },
+  clicker: { image: null, sound: 'slime' },
 };
 // (방명록은 따로 된 표에 저장돼서 여기 없어요)
 
@@ -1617,7 +1617,9 @@ async function setupPlayer() {
     events: {
       onReady: () => {
         ytReady = true;
-        ytPlayer.getIframe().title = '배경음악 유튜브 화면';
+        const frame = ytPlayer.getIframe();
+        frame.title = '배경음악 유튜브 플레이어';
+        frame.tabIndex = -1;  // 숨겨 둔 플레이어라 키보드로는 건너뛰어요
         ytPlayer.setVolume(70);
         if (bgmMuted) ytPlayer.mute();
         const now = currentTrack();
@@ -1641,10 +1643,18 @@ function destroyPlayer() {
   if (!$('bgm-player')) {
     const holder = el('div');
     holder.id = 'bgm-player';
-    document.querySelector('.bgm-screen').prepend(holder);
+    $('bgm-hidden-player').append(holder);
   }
+  revealPlayer(false);
   updatePlayButton();
   updateBgmProgress();
+}
+
+// 휴대폰에서 재생이 막혔을 때만 숨겨 둔 플레이어를 잠깐 보여 줘요 (직접 누르면 재생돼요)
+function revealPlayer(on) {
+  $('bgm-hidden-player').classList.toggle('is-revealed', on);
+  $('bgm-hidden-player').setAttribute('aria-hidden', String(!on));
+  ytPlayer?.getIframe?.()?.setAttribute('tabindex', on ? '0' : '-1');
 }
 
 function onBgmState(event) {
@@ -1654,6 +1664,8 @@ function onBgmState(event) {
     bgmWantPlay = false;
     bgmErrors = 0;
     bgmRetried = null;
+    revealPlayer(false);
+    $('bgm-note').textContent = '';
   } else if (event.data === S.PAUSED || event.data === S.CUED) {
     bgmPlaying = false;
   } else if (event.data === S.ENDED) {
@@ -1754,7 +1766,22 @@ function renderBgmNow() {
   const track = currentTrack();
   $('bgm-song').textContent = track ? (track.title || '제목 없는 곡') : '배경음악 없음';
   $('bgm-artist').textContent = track ? (track.artist || '-') : '-';
-  $('bgm-screen-empty').hidden = Boolean(track);
+
+  // 작은 표지: 유튜브 영상의 미리보기 그림을 가운데만 잘라서 써요
+  const cover = $('bgm-cover');
+  const videoId = track?.videoId || '';
+  if (cover.dataset.video === videoId) return;
+  cover.dataset.video = videoId;
+  if (!videoId) {
+    cover.replaceChildren(el('span', 'bgm-cover-empty', '♪'));
+    return;
+  }
+  const img = el('img');
+  img.src = `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
+  img.alt = '';
+  img.referrerPolicy = 'no-referrer';
+  img.onerror = () => cover.replaceChildren(el('span', 'bgm-cover-empty', '♪'));
+  cover.replaceChildren(img);
 }
 
 // 플레이리스트에서 지금 곡 표시 (편집 중인 칸을 다시 그리지 않으려고 표시만 바꿔요)
@@ -1858,10 +1885,11 @@ $('bgm-play').addEventListener('click', () => {
     return;
   }
   ytPlayer.playVideo();
-  // 휴대폰에서 막히는 경우가 있어서, 안 되면 화면을 직접 눌러 달라고 알려요
+  // 휴대폰(특히 아이폰)에서 막히는 경우가 있어서, 그때만 플레이어를 꺼내 직접 누르게 해요
   setTimeout(() => {
     if (!bgmPlaying && ytReady && ytPlayer.getPlayerState() !== YT.PlayerState.BUFFERING) {
-      showBgmNote('재생이 안 되면 위쪽 영상 화면을 한 번 눌러 주세요', 5000);
+      revealPlayer(true);
+      showBgmNote('재생이 막혔어요. 위에 나타난 작은 화면을 한 번 눌러 주세요', 8000);
     }
   }, 2500);
 });
@@ -2059,24 +2087,13 @@ setInterval(() => {
    그래서 누를 때마다 조금씩 다르게 들려요. */
 
 const CLICKER_SOUNDS = [
-  { id: 'squishy', name: '말랑이', words: ['뾱', '말랑', '꾸욱'], bits: ['♥', '♡'], colors: ['#ff9ecb', '#c8b6fa', '#8fd3f4'] },
-  { id: 'slime', name: '슬라임', words: ['찌걱', '쭈왑', '뽀각'], bits: ['●', '○', '◦'], colors: ['#8fd3f4', '#7b5ae0', '#9ee6cf'] },
-  { id: 'butter', name: '버터슬라임', words: ['푸욱', '스윽', '몽글'], bits: ['●', '◆'], colors: ['#ffe28a', '#ffd25e', '#fff1b8'] },
-  { id: 'wax', name: '왁뿌볼', words: ['바삭', '와작', '빠직'], bits: ['■', '▪', '▲'], colors: ['#ff8fb1', '#7b5ae0', '#49ace0', '#ffd25e'] },
+  { id: 'slime', name: '슬라임', bits: ['●', '○', '◦'], colors: ['#8fd3f4', '#7b5ae0', '#9ee6cf'] },
+  { id: 'butter', name: '버터슬라임', bits: ['●', '◆'], colors: ['#ffe28a', '#ffd25e', '#fff1b8'] },
+  { id: 'wax', name: '왁뿌볼', bits: ['■', '▪', '▴'], colors: ['#ff8fb1', '#c8b6fa', '#8fd3f4', '#ffe28a'] },
 ];
 
 // 누를 때 그림이 움직이는 모양 (아래쪽을 바닥 삼아 찌그러져요)
 const CLICKER_MOTION = {
-  squishy: {
-    duration: 460,
-    frames: [
-      { transform: 'scale(1, 1)' },
-      { transform: 'scale(1.16, 0.82)', offset: 0.22 },
-      { transform: 'scale(0.93, 1.08)', offset: 0.5 },
-      { transform: 'scale(1.04, 0.97)', offset: 0.75 },
-      { transform: 'scale(1, 1)' },
-    ],
-  },
   slime: {
     duration: 760,
     frames: [
@@ -2099,15 +2116,16 @@ const CLICKER_MOTION = {
       { transform: 'scale(1, 1)' },
     ],
   },
+  // 왁뿌볼: 살짝 눌리면서 잘게 사르르 떨려요
   wax: {
-    duration: 330,
+    duration: 420,
     frames: [
-      { transform: 'scale(1) rotate(0deg)' },
-      { transform: 'scale(0.9) rotate(-5deg)', offset: 0.15 },
-      { transform: 'scale(0.96) rotate(4deg)', offset: 0.35 },
-      { transform: 'scale(0.98) rotate(-3deg)', offset: 0.55 },
-      { transform: 'scale(1) rotate(1deg)', offset: 0.78 },
-      { transform: 'scale(1) rotate(0deg)' },
+      { transform: 'scale(1, 1) rotate(0deg)' },
+      { transform: 'scale(1.06, 0.92) rotate(-1.5deg)', offset: 0.14 },
+      { transform: 'scale(1.04, 0.95) rotate(1.2deg)', offset: 0.3 },
+      { transform: 'scale(1.03, 0.97) rotate(-0.8deg)', offset: 0.46 },
+      { transform: 'scale(1.01, 0.99) rotate(0.5deg)', offset: 0.64 },
+      { transform: 'scale(1, 1) rotate(0deg)' },
     ],
   },
 };
@@ -2175,12 +2193,6 @@ const Asmr = (() => {
   }
 
   const SOUNDS = {
-    // 말랑이: 꾸욱 눌리며 공기 빠지는 소리 + 낮은 뽁
-    squishy(t) {
-      const p = rand(0.85, 1.15);
-      hiss(t, { dur: 0.24, peak: 0.55, attack: 0.012, from: 2400 * p, to: 320 * p });
-      pop(t + 0.01, { freq: 190 * p, rise: 0.6, dur: 0.15, peak: 0.28 });
-    },
     // 슬라임: 찌걱거리는 물기 + 뽁뽁 터지는 작은 방울들
     slime(t) {
       hiss(t, { dur: 0.26, peak: 0.22, attack: 0.02, type: 'bandpass', from: 550, to: 1700, q: 1.6 });
@@ -2197,14 +2209,27 @@ const Asmr = (() => {
         pop(t + rand(0.05, 0.3), { freq: rand(130, 250), rise: rand(1.4, 1.9), dur: rand(0.06, 0.09), peak: rand(0.1, 0.18) });
       }
     },
-    // 왁뿌볼: 겉껍질이 바삭바삭 부서지는 소리 (처음에 몰려서 와작)
+    // 왁뿌볼: 얇은 겉껍질이 부드럽게 사르르 바스라지는 소리
+    // (날카로운 "딱" 없이, 작고 둥근 알갱이 소리가 잘게 이어지다 잦아들어요)
     wax(t) {
-      hiss(t, { dur: 0.03, peak: 0.6, attack: 0.001, type: 'highpass', from: 900, to: 1500 });
-      const n = 26 + Math.floor(Math.random() * 20);
+      const len = rand(0.32, 0.42);
+      // 바탕에 깔리는 사르륵
+      hiss(t, { dur: len, peak: 0.08, attack: 0.02, type: 'bandpass', from: 2300, to: 1200, q: 0.7 });
+      // 바스락 알갱이들: 처음에 조금 더 몰리고, 뒤로 갈수록 작고 드물게
+      const n = 45 + Math.floor(Math.random() * 20);
       for (let i = 0; i < n; i += 1) {
-        hiss(t + Math.pow(Math.random(), 1.8) * 0.24, {
-          dur: rand(0.004, 0.016), peak: rand(0.08, 0.5), attack: 0.0008,
-          type: 'bandpass', from: rand(1800, 7000), q: rand(1, 4),
+        const at = Math.pow(Math.random(), 1.4) * len;
+        const fade = 1 - (at / len) * 0.8;
+        hiss(t + at, {
+          dur: rand(0.006, 0.02), peak: rand(0.03, 0.15) * fade, attack: rand(0.0015, 0.003),
+          type: 'bandpass', from: rand(1000, 3800), q: rand(0.7, 1.8),
+        });
+      }
+      // 아주 작은 반짝이는 결 (너무 튀지 않게 조그맣게)
+      for (let i = 0; i < 12; i += 1) {
+        hiss(t + rand(0, len * 0.8), {
+          dur: rand(0.004, 0.01), peak: rand(0.015, 0.045), attack: 0.0015,
+          type: 'bandpass', from: rand(4000, 6000), q: 1.2,
         });
       }
     },
@@ -2213,7 +2238,7 @@ const Asmr = (() => {
   function play(id) {
     try {
       setup();
-      (SOUNDS[id] || SOUNDS.squishy)(ctx.currentTime + 0.005);
+      (SOUNDS[id] || SOUNDS.slime)(ctx.currentTime + 0.005);
     } catch {
       // 소리를 못 내는 브라우저여도 움직임은 그대로
     }
@@ -2242,18 +2267,8 @@ function clickerSound() {
 
 const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
 
-// 누른 자리에서 의성어와 작은 조각이 톡톡 튀어나와요
+// 누른 자리에서 작은 조각이 톡톡 튀어나와요
 function spawnBits(stage, x, y, sound) {
-  const word = el('span', 'clicker-word', pickOne(sound.words));
-  word.style.left = `${x}px`;
-  word.style.top = `${y}px`;
-  stage.append(word);
-  word.animate([
-    { transform: 'translate(-50%, -50%) scale(0.6)', opacity: 0 },
-    { transform: 'translate(-50%, -120%) scale(1.1)', opacity: 1, offset: 0.25 },
-    { transform: 'translate(-50%, -230%) scale(1)', opacity: 0 },
-  ], { duration: 720, easing: 'ease-out' }).onfinish = () => word.remove();
-
   const count = sound.id === 'wax' ? 10 : 6;
   for (let i = 0; i < count; i += 1) {
     const bit = el('span', 'clicker-bit', pickOne(sound.bits));
@@ -2273,7 +2288,7 @@ function spawnBits(stage, x, y, sound) {
 }
 
 function updateClickCount() {
-  $('clicker-count').textContent = clickCount ? `꾹꾹 ${clickCount.toLocaleString()}번` : '꾹 눌러 보세요';
+  $('clicker-count').textContent = clickCount ? `꾹꾹 ${clickCount.toLocaleString()}` : '';
 }
 
 function pressClicker(point, sound = clickerSound(), counted = true) {
@@ -2420,7 +2435,7 @@ async function init() {
   state.bgm.tracks = state.bgm.tracks.filter((t) => t && typeof t.id === 'string' && /^[\w-]{11}$/.test(t.videoId));
   if (typeof state.dday.title !== 'string') state.dday.title = '';
   if (typeof state.dday.date !== 'string') state.dday.date = '';
-  if (!CLICKER_SOUNDS.some((s) => s.id === state.clicker.sound)) state.clicker.sound = 'squishy';
+  if (!CLICKER_SOUNDS.some((s) => s.id === state.clicker.sound)) state.clicker.sound = 'slime';
   if (typeof state.clicker.image !== 'string') state.clicker.image = null;
   state.guestbook = [];
 
