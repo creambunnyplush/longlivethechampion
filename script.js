@@ -50,6 +50,7 @@ const DEFAULTS = {
       },
     ],
   },
+  intro: { image: null, text: '♥ click to enter ♥' },  // 처음 들어올 때 뜨는 인트로 화면
   myBanner: null,                          // 친구들이 가져가는 내 배너 (사진 id)
   myBannerText: '가져가서 링크해 주세요 ♥',  // 내 배너 밑 소개 문구
   banners: [],                             // 홈 아래 링크 배너 [{ id, image(사진 id), link, name }]
@@ -1371,6 +1372,141 @@ function makeBannerForm() {
   form.append(el('p', 'banner-add-title', '새 배너 걸기'), row, fields, status, fileInput,
     el('p', 'banner-tip', '옛날 홈피 배너는 보통 200×40 이나 88×31 크기예요. 움직이는 GIF도 그대로 움직여요.'));
   return form;
+}
+
+/* ---------- 9-2. 인트로 화면 ----------
+   주소 뒤에 # 없이(longlivethechampion.my) 들어오면 주인장이 정한 이미지가 먼저 떠요.
+   아무 데나 누르면(또는 Enter) 홈으로 들어가요. #guestbook 처럼 주소를 붙여서 오면 인트로 없이 바로 그 페이지로.
+   이미지가 없으면 인트로 없이 바로 홈이에요. */
+
+const intro = $('intro');
+let introOpen = !intro.hidden;  // index.html 이 주소를 보고 미리 펼쳐 둔 경우
+
+async function openIntro() {
+  const { image, text } = state.intro;
+  if (!image) {
+    closeIntro();
+    return;
+  }
+  const img = el('img', 'intro-img');
+  img.src = await Store.photoURL(image);
+  img.alt = '';
+  img.draggable = false;
+  $('intro-pic').replaceChildren(img);
+  $('intro-text').textContent = text.trim();
+  $('intro-text').hidden = !text.trim();
+  introOpen = true;
+  intro.hidden = false;
+  intro.classList.add('is-ready');
+  intro.focus({ preventScroll: true });
+}
+
+function closeIntro() {
+  introOpen = false;
+  intro.hidden = true;
+  intro.classList.remove('is-ready');
+}
+
+function enterHome() {
+  if (!introOpen) return;
+  closeIntro();
+  showPage('home');  // 주소가 …/#home 이 돼요
+}
+
+intro.addEventListener('click', enterHome);
+intro.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    enterHome();
+  }
+});
+
+// 꾸미기 모드: 홈 맨 아래 "INTRO" 칸에서 이미지 · 문구 정하기
+async function renderIntroSetting() {
+  const sec = $('intro-setting');
+  const box = $('intro-edit');
+  sec.hidden = !editing;
+  box.replaceChildren();
+  if (!editing) return;
+
+  const id = state.intro.image;
+  const preview = el('div', 'banner-preview my-banner-img intro-preview');
+  const info = el('div', 'my-banner-info');
+  box.append(preview, info);
+
+  if (id) {
+    const img = el('img', 'banner-img');
+    img.src = await Store.photoURL(id);
+    if (state.intro.image !== id || !editing) return;  // 그 사이에 바뀌었으면 그만
+    img.alt = '인트로 이미지';
+    preview.append(img);
+  } else {
+    preview.classList.add('is-empty');
+    preview.textContent = '인트로 없음';
+  }
+
+  const fileInput = el('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.hidden = true;
+  const status = el('p', 'banner-status');
+  status.setAttribute('aria-live', 'polite');
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    status.textContent = '인트로 이미지 올리는 중…';
+    let image;
+    try {
+      image = await uploadSmall(file, 1600, true);  // 큰 사진은 1600px로 줄여요 (GIF는 그대로 움직여요)
+    } catch (error) {
+      status.textContent = error.message;
+      return;
+    }
+    const old = state.intro.image;
+    state.intro.image = image;
+    if (await saveNow('intro')) {
+      if (old) Store.removePhoto(old);
+      renderIntroSetting();
+    } else {
+      state.intro.image = old;
+      Store.removePhoto(image);
+      status.textContent = '저장하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.';
+    }
+  });
+
+  const textField = textInput(state.intro.text, '인트로 문구 (예: ♥ click to enter ♥)', (value) => {
+    state.intro.text = value;
+    saveLater('intro');
+  });
+  textField.maxLength = 40;
+  textField.setAttribute('aria-label', '인트로 문구');
+
+  const tools = el('div', 'item-tools my-banner-edit');
+  tools.append(button(id ? '이미지 바꾸기' : '인트로 이미지 올리기', 'mini-btn', () => fileInput.click()));
+  if (id) {
+    tools.append(
+      button('미리보기', 'mini-btn', () => openIntro()),
+      confirmButton('지우기', 'mini-btn danger', '정말 지울까요?', async () => {
+        const old = state.intro.image;
+        state.intro.image = null;
+        if (await saveNow('intro')) Store.removePhoto(old);
+        else state.intro.image = old;
+        renderIntroSetting();
+      }),
+    );
+  }
+
+  info.append(
+    tools,
+    textField,
+    status,
+    fileInput,
+    el('p', 'banner-tip', id
+      ? '주소창에 longlivethechampion.my 만 치고 들어오면 이 화면이 먼저 떠요. 누르면 홈으로 들어가요.'
+      : '이미지를 올리면, 처음 들어올 때 그 이미지가 먼저 뜨고 누르면 홈으로 들어가요. 움직이는 GIF도 돼요.'),
+  );
 }
 
 // 사진 크게 보기
@@ -2989,6 +3125,7 @@ function renderAll() {
   renderDiary();
   renderGallery();
   renderMyBanner();
+  renderIntroSetting();
   renderBanners();
   renderBoard();
   renderGuestbook();
@@ -3034,7 +3171,12 @@ async function init() {
   if (typeof state.dday.date !== 'string') state.dday.date = '';
   if (!CLICKER_SOUNDS.some((s) => s.id === state.clicker.sound)) state.clicker.sound = 'slime';
   if (typeof state.clicker.image !== 'string') state.clicker.image = null;
+  if (typeof state.intro.image !== 'string') state.intro.image = null;
+  if (typeof state.intro.text !== 'string') state.intro.text = DEFAULTS.intro.text;
   state.guestbook = [];
+
+  // 주소 뒤에 # 없이 들어왔으면 인트로부터 (이미지가 없으면 바로 홈)
+  if (introOpen) openIntro();
 
   // 주소 끝에 #board 처럼 붙어 있으면 그 페이지부터 열어요
   const startPage = location.hash.slice(1);

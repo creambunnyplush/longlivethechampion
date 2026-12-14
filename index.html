@@ -22,6 +22,19 @@
   로그인한 뒤 "✎ 꾸미기"를 누르면 이름·소개글·BGM·디데이 같은 꾸밈을 화면에서 바로 고칠 수 있어요.
 -->
 
+<!-- 인트로 화면: 주소 뒤에 #home 같은 게 없이 들어오면 먼저 떠요. 누르면 홈으로 들어가요.
+     이미지는 꾸미기 모드 → 홈 맨 아래 "INTRO"에서 정해요. 이미지가 없으면 바로 홈이 떠요. -->
+<div class="intro" id="intro" role="button" tabindex="0" aria-label="눌러서 홈으로 들어가기" hidden>
+  <div class="intro-inner">
+    <div class="intro-pic" id="intro-pic"></div>
+    <p class="intro-text" id="intro-text"></p>
+  </div>
+</div>
+<script>
+  // 홈 화면이 먼저 번쩍 보이지 않게, 주소 뒤에 # 이 없으면 인트로 자리를 미리 깔아 둬요
+  if (!location.hash) document.getElementById('intro').hidden = false;
+</script>
+
 <!-- 꾸미기 모드일 때만 위에 나타나는 안내 띠 -->
 <div class="edit-bar" id="edit-bar" hidden>
   <span>✎ 꾸미기 모드예요. 바꾼 내용은 바로 저장돼요.</span>
@@ -124,6 +137,12 @@
           <div class="banner-sec" id="banner-sec" hidden>
             <h3 class="sec-title">LINK BANNER</h3>
             <div class="banner-list" id="banner-list"></div>
+          </div>
+
+          <!-- 인트로 화면 설정 (꾸미기 모드에서만 보여요) -->
+          <div class="banner-sec" id="intro-setting" hidden>
+            <h3 class="sec-title">INTRO (처음 화면)</h3>
+            <div class="my-banner" id="intro-edit"></div>
           </div>
         </section>
 

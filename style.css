@@ -902,6 +902,10 @@ a.mini-btn {
   margin-top: 0;
 }
 
+/* 인트로 설정 미리보기 (꾸미기 모드) */
+.banner-preview.intro-preview { max-width: min(100%, 220px); }
+.banner-preview.intro-preview .banner-img { max-height: 120px; }
+
 /* 꾸미기 모드: 배너 고치기 · 새 배너 걸기 */
 body.editing .banner-list {
   display: grid;
@@ -2445,4 +2449,62 @@ body.editing .window-body { height: clamp(520px, calc(100vh - 180px), 740px); }
   /* 작은 창들은 한 줄에 하나씩 */
   .side-stack { grid-template-columns: minmax(0, 1fr); gap: 22px; }
   .clicker-stage { max-width: 200px; }
+}
+
+/* ---------- 인트로 화면 (처음 들어올 때) ----------
+   바탕은 홈페이지 바탕(하늘 그라데이션 + 픽셀 별)을 그대로 써요 */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: inherit;
+  cursor: pointer;
+  overscroll-behavior: contain;
+}
+
+.intro[hidden] { display: none; }
+.intro:focus { outline: none; }
+
+/* 이미지를 불러오는 동안은 바탕만 */
+.intro:not(.is-ready) .intro-inner { visibility: hidden; }
+
+/* 인트로가 떠 있는 동안 뒤의 홈페이지가 스크롤되지 않게 */
+body:has(.intro:not([hidden])) { overflow: hidden; }
+
+.intro-inner {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  max-width: 100%;
+}
+
+.intro-img {
+  display: block;
+  max-width: min(100%, 960px);
+  max-height: calc(100vh - 110px);
+  max-height: calc(100dvh - 110px);
+  user-select: none;
+}
+
+.intro-text {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--purple);
+  text-shadow: 1px 1px 0 #fff;
+  animation: intro-blink 1.2s steps(1) infinite;
+}
+
+.intro-text[hidden] { display: none; }
+
+@keyframes intro-blink {
+  50% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-text { animation: none; }
 }
