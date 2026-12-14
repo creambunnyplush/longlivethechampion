@@ -2039,6 +2039,9 @@ body.editing .window-body { height: clamp(520px, calc(100vh - 180px), 740px); }
 
   .window { padding: 0 8px 8px; }
 
+  /* 휴대폰에서 주소 글자가 끝까지 보이게 안쪽 여백을 조금 줄여요 */
+  .address { padding: 1px 5px; }
+
   .window-body {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
