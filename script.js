@@ -50,6 +50,7 @@ const DEFAULTS = {
       },
     ],
   },
+  banners: [],                             // 홈 아래 링크 배너 [{ id, image(사진 id), link, name }]
   bgm: { tracks: [] },                     // 유튜브 플레이리스트 [{ id, videoId, title, artist }]
   dday: { left: '', right: '', date: '' }, // 하트 왼쪽·오른쪽 이름, date: 'YYYY-MM-DD' (사귄 날)
   clicker: { image: null, sound: 'slime' },
@@ -1059,6 +1060,174 @@ $('photo-input').addEventListener('change', async (event) => {
   renderGallery();
   renderNews();
 });
+
+
+/* ---------- 9-1. 링크 배너 (홈 맨 아래) ----------
+   옛날 개인 홈피의 배너 교환처럼, 친구 홈피 배너를 걸어 두는 곳이에요.
+   · 손님: 배너를 누르면 그 홈피가 새 창으로 열려요. 배너가 하나도 없으면 칸 자체가 안 보여요.
+   · 꾸미기 모드: 배너 등록 · 이름/주소 고치기 · 순서 바꾸기 · 삭제
+   움직이는 GIF 배너도 그대로 움직이도록 원본 그대로 올려요. */
+
+const MAX_BANNER_MB = 10;
+
+// 주소를 안전하게: http(s)만 허용하고, https:// 를 안 붙였으면 붙여 줘요
+function safeLink(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return '';
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+async function renderBanners() {
+  const sec = $('banner-sec');
+  const box = $('banner-list');
+  const banners = state.banners;
+  sec.hidden = !editing && banners.length === 0;
+
+  const items = await Promise.all(banners.map(async (banner, index) => {
+    const img = el('img', 'banner-img');
+    img.src = await Store.photoURL(banner.image);
+    img.alt = banner.name || '배너';
+
+    if (!editing) {
+      const href = safeLink(banner.link);
+      const item = href ? el('a', 'banner') : el('span', 'banner');
+      if (href) {
+        item.href = href;
+        item.target = '_blank';
+        item.rel = 'noopener noreferrer';
+      }
+      if (banner.name) item.title = banner.name;
+      item.append(img);
+      return item;
+    }
+
+    const card = el('div', 'banner-edit');
+    const nameInput = textInput(banner.name || '', '사이트 이름 (선택)', (value) => {
+      banner.name = value;
+      saveLater('banners');
+    });
+    const linkInput = textInput(banner.link || '', '홈피 주소 (예: https://…)', (value) => {
+      banner.link = value;
+      saveLater('banners');
+    });
+    linkInput.inputMode = 'url';
+
+    const tools = el('div', 'item-tools');
+    const left = button('◀', 'mini-btn', () => {
+      if (moveItem(banners, index, -1)) { saveNow('banners'); renderBanners(); }
+    });
+    left.disabled = index === 0;
+    left.setAttribute('aria-label', '앞으로');
+    const right = button('▶', 'mini-btn', () => {
+      if (moveItem(banners, index, 1)) { saveNow('banners'); renderBanners(); }
+    });
+    right.disabled = index === banners.length - 1;
+    right.setAttribute('aria-label', '뒤로');
+    const del = confirmButton('삭제', 'mini-btn danger', '정말 삭제?', async () => {
+      state.banners = state.banners.filter((b) => b.id !== banner.id);
+      if (await saveNow('banners')) Store.removePhoto(banner.image);
+      renderBanners();
+    });
+    tools.append(left, right, del);
+
+    const fields = el('div', 'banner-fields');
+    fields.append(nameInput, linkInput, tools);
+    card.append(el('div', 'banner-preview'), fields);
+    card.firstChild.append(img);
+    return card;
+  }));
+
+  box.replaceChildren(...items);
+  if (editing) {
+    if (banners.length === 0) box.append(el('p', 'empty', '아직 배너가 없어요. 아래에서 첫 배너를 등록해 보세요.'));
+    box.append(makeBannerForm());
+  }
+}
+
+// 꾸미기 모드: 새 배너 등록 칸
+function makeBannerForm() {
+  const form = el('form', 'banner-add');
+  let picked = null;
+
+  const fileInput = el('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.hidden = true;
+
+  const preview = el('div', 'banner-preview is-empty', '이미지');
+  const pick = button('이미지 고르기', 'mini-btn', () => fileInput.click());
+  const linkInput = textInput('', '홈피 주소 (예: https://…)', () => {});
+  linkInput.inputMode = 'url';
+  const nameInput = textInput('', '사이트 이름 (선택)', () => {});
+  const submit = el('button', 'btn', '+ 배너 등록');
+  submit.type = 'submit';
+  const status = el('p', 'banner-status');
+  status.setAttribute('aria-live', 'polite');
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    picked = file;
+    const img = el('img', 'banner-img');
+    img.src = URL.createObjectURL(file);
+    img.alt = '고른 배너';
+    preview.classList.remove('is-empty');
+    preview.replaceChildren(img);
+    status.textContent = '';
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!picked) { status.textContent = '먼저 배너 이미지를 골라 주세요.'; return; }
+    if (linkInput.value.trim() && !safeLink(linkInput.value)) {
+      status.textContent = '주소가 이상해요. https:// 로 시작하는 홈피 주소를 넣어 주세요.';
+      linkInput.focus();
+      return;
+    }
+    if (picked.size > MAX_BANNER_MB * 1024 * 1024) {
+      status.textContent = `배너 이미지가 너무 커요 (${MAX_BANNER_MB}MB까지).`;
+      return;
+    }
+
+    submit.disabled = true;
+    status.textContent = '배너 올리는 중…';
+    let image;
+    try {
+      // 브라우저가 바로 보여 줄 수 있는 그림은 원본 그대로 (GIF도 계속 움직여요)
+      const blob = WEB_TYPES.includes(picked.type) ? picked : await shrinkImage(picked, 600, 0.92, true);
+      image = await Store.addPhoto(blob);
+    } catch {
+      submit.disabled = false;
+      status.textContent = UPLOAD_HELP;
+      return;
+    }
+
+    state.banners.push({ id: uid(), image, link: linkInput.value.trim(), name: nameInput.value.trim() });
+    const ok = await saveNow('banners');
+    submit.disabled = false;
+    if (!ok) {
+      state.banners.pop();
+      Store.removePhoto(image);
+      status.textContent = '저장하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.';
+      return;
+    }
+    renderBanners();
+  });
+
+  const row = el('div', 'banner-add-row');
+  row.append(preview, pick);
+  const fields = el('div', 'banner-fields');
+  fields.append(linkInput, nameInput, submit);
+  form.append(el('p', 'banner-add-title', '새 배너 걸기'), row, fields, status, fileInput,
+    el('p', 'banner-tip', '옛날 홈피 배너는 보통 200×40 이나 88×31 크기예요. 움직이는 GIF도 그대로 움직여요.'));
+  return form;
+}
 
 // 사진 크게 보기
 const lightbox = $('lightbox');
@@ -2675,6 +2844,7 @@ function renderAll() {
   renderFreeText('profile-intro', 'profileIntro', '나를 소개하는 글');
   renderDiary();
   renderGallery();
+  renderBanners();
   renderBoard();
   renderGuestbook();
   renderBgm();
