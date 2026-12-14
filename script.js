@@ -1376,7 +1376,7 @@ function makeBannerForm() {
 
 /* ---------- 9-2. 인트로 화면 ----------
    주소 뒤에 # 없이(longlivethechampion.my) 들어오면 주인장이 정한 이미지가 먼저 떠요.
-   아무 데나 누르면(또는 Enter) 홈으로 들어가요. #guestbook 처럼 주소를 붙여서 오면 인트로 없이 바로 그 페이지로.
+   아무 데나 누르면(또는 Enter) 홈으로 들어가면서 BGM도 시작돼요. #guestbook 처럼 주소를 붙여서 오면 인트로 없이 바로 그 페이지로.
    이미지가 없으면 인트로 없이 바로 홈이에요. */
 
 const intro = $('intro');
@@ -1411,6 +1411,8 @@ function enterHome() {
   if (!introOpen) return;
   closeIntro();
   showPage('home');  // 주소가 …/#home 이 돼요
+  // 옛날 홈피처럼 들어가는 순간 BGM 시작! (손님이 직접 누른 순간이라 브라우저가 소리를 허락해 줘요)
+  if (state.bgm.tracks.length && !bgmPlaying) $('bgm-play').click();
 }
 
 intro.addEventListener('click', enterHome);
