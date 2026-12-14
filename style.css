@@ -2454,15 +2454,20 @@ body.editing .window-body { height: clamp(520px, calc(100vh - 180px), 740px); }
 /* ---------- 인트로 화면 (처음 들어올 때) ----------
    바탕은 홈페이지 바탕(하늘 그라데이션 + 픽셀 별)을 그대로 써요 */
 .intro {
+  --intro-pad: 24px;
   position: fixed;
   inset: 0;
   z-index: 100;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: var(--intro-pad);
   background: inherit;
   cursor: pointer;
   overscroll-behavior: contain;
+}
+
+@media (max-width: 600px) {
+  .intro { --intro-pad: 14px; }
 }
 
 .intro[hidden] { display: none; }
@@ -2477,18 +2482,76 @@ body:has(.intro:not([hidden])) { overflow: hidden; }
 .intro-inner {
   display: grid;
   justify-items: center;
-  gap: 14px;
+  gap: 22px;  /* 액자 그림자(10px)가 문구에 안 닿게 */
   max-width: 100%;
 }
 
-.intro-pic { width: 100%; }
+/* 도트 액자: 흰 매트 → 얇은 안쪽 선 → 하늘색 액자 몸통 → 진한 바깥 테(모서리 한 칸 깎임)
+   + 큰 창들처럼 점무늬 그림자, 위쪽 가운데에 보라·하늘 하트 장식 */
+.intro-pic {
+  position: relative;
+  margin-top: 6px;  /* 위로 삐져나온 하트 자리 */
+  padding: 10px;
+  background: #fff;
+  box-shadow:
+    0 0 0 2px var(--sky-deep),       /* 안쪽 선 */
+    0 0 0 8px var(--sky),            /* 액자 몸통 */
+    0 -3px 0 8px var(--sky-deep),    /* 바깥 테 (위) */
+    0 3px 0 8px var(--sky-deep),     /* 바깥 테 (아래) */
+    -3px 0 0 8px var(--sky-deep),    /* 바깥 테 (왼쪽) */
+    3px 0 0 8px var(--sky-deep);     /* 바깥 테 (오른쪽) */
+}
 
+/* 액자 몸통 안의 반짝이는 윗면 (빛 받는 쪽) */
+.intro-pic::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  pointer-events: none;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.6);
+  clip-path: polygon(0 0, 100% 0, 100% 2px, 2px 2px, 2px 100%, 0 100%);
+}
+
+/* 큰 창들과 같은 점무늬 그림자 */
+.intro-pic::after {
+  content: '';
+  position: absolute;
+  inset: -11px;
+  z-index: -1;
+  translate: 10px 10px;
+  pointer-events: none;
+  background: conic-gradient(var(--dither) 25%, transparent 0 50%, var(--dither) 0 75%, transparent 0) 0 0 / 4px 4px;
+  clip-path: polygon(3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px), 0 3px, 3px 3px);
+}
+
+/* 액자 위쪽 가운데 하트 장식 (흰 테두리로 또렷하게) */
+.intro-heart {
+  position: absolute;
+  top: -17px;
+  left: calc(50% - 14px);
+  width: 28px;
+  height: 22px;
+  pointer-events: none;
+  filter: drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff);
+}
+
+.intro-heart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.intro-heart .h-left { fill: var(--purple); }
+.intro-heart .h-right { fill: var(--sky-strong); }
+.intro-heart .h-shine { fill: #fff; }
+
+/* 그림 크기: 화면 - 바깥 여백 - 액자 두께(양쪽 21px) - 그림자(10px) */
 .intro-img {
   display: block;
-  margin: 0 auto;  /* 큰 그림도 정가운데 */
-  max-width: min(100%, 960px);
-  max-height: calc(100vh - 110px);
-  max-height: calc(100dvh - 110px);
+  max-width: min(960px, calc(100vw - 2 * var(--intro-pad) - 56px));
+  max-height: calc(100vh - 2 * var(--intro-pad) - 120px);
+  max-height: calc(100dvh - 2 * var(--intro-pad) - 120px);
+  box-shadow: 0 0 0 2px var(--purple-line);  /* 그림 둘레 얇은 보라 선 */
   user-select: none;
 }
 

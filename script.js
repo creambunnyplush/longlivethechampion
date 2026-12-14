@@ -1392,7 +1392,7 @@ async function openIntro() {
   img.src = await Store.photoURL(image);
   img.alt = '';
   img.draggable = false;
-  $('intro-pic').replaceChildren(img);
+  $('intro-pic').replaceChildren(img, ddayHeart('intro-heart'));  // 도트 액자 위 하트 장식
   $('intro-text').textContent = text.trim();
   $('intro-text').hidden = !text.trim();
   introOpen = true;
