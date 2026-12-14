@@ -52,7 +52,7 @@ const DEFAULTS = {
     ],
   },
   bgm: { tracks: [] },                     // 유튜브 플레이리스트 [{ id, videoId, title, artist }]
-  dday: { title: '', date: '' },           // date: 'YYYY-MM-DD' (사귄 날)
+  dday: { left: '', right: '', date: '' }, // 하트 왼쪽·오른쪽 이름, date: 'YYYY-MM-DD' (사귄 날)
   clicker: { image: null, sound: 'slime' },
 };
 // (방명록은 따로 된 표에 저장돼서 여기 없어요)
@@ -2009,9 +2009,31 @@ function ddayMilestones(start, today, days) {
   return list.sort((a, b) => a.at - b.at);
 }
 
+// 픽셀 하트: 왼쪽 반은 보라, 오른쪽 반은 하늘 (고정된 그림이라 안전해요)
+const DDAY_HEART_SVG = '<svg viewBox="0 0 10 8" shape-rendering="crispEdges">'
+  + '<path class="h-left" d="M1 0h2v1H1zM0 1h4v1H0zM0 2h5v2H0zM1 4h4v1H1zM2 5h3v1H2zM3 6h2v1H3zM4 7h1v1H4z"/>'
+  + '<path class="h-right" d="M7 0h2v1H7zM6 1h4v1H6zM5 2h5v2H5zM5 4h4v1H5zM5 5h3v1H5zM5 6h2v1H5zM5 7h1v1H5z"/>'
+  + '<path class="h-shine" d="M1 1h1v1H1z"/></svg>';
+
+function ddayHeart() {
+  const heart = el('span', 'dday-heart');
+  heart.setAttribute('aria-hidden', 'true');
+  heart.innerHTML = DDAY_HEART_SVG;
+  return heart;
+}
+
+// 보기 화면: [왼쪽 이름] 하트 [오른쪽 이름]
+function ddayNames(left, right) {
+  const row = el('p', 'dday-names');
+  row.append(el('span', 'dday-name is-left', left), ddayHeart(), el('span', 'dday-name is-right', right));
+  return row;
+}
+
 function fillDdayView(view) {
-  const { title, date } = state.dday;
-  view.replaceChildren(el('p', 'dday-title', title || '♥'));
+  const { left, right, date } = state.dday;
+  // 편집 중에는 위쪽 입력 칸이 이름 자리를 대신해요
+  view.replaceChildren();
+  if (!editing) view.append(ddayNames(left, right));
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) {
     view.append(el('p', 'dday-empty', editing ? '위에서 사귄 날을 골라 주세요' : 'coming soon ♥'));
@@ -2052,12 +2074,20 @@ function renderDday() {
   const view = el('div', 'dday-view');
 
   if (editing) {
-    const title = textInput(state.dday.title, '예: 크림 ♥ 챔피언', (value) => {
-      state.dday.title = value;
-      saveLater('dday');
-      fillDdayView(view);
-    });
-    title.maxLength = 30;
+    // 하트 양옆에 이름을 바로 써넣어요. 글자색은 자기 쪽 하트 반쪽 색
+    const nameInput = (side, label) => {
+      const input = textInput(state.dday[side], '이름', (value) => {
+        state.dday[side] = value;
+        saveLater('dday');
+      });
+      input.classList.add('dday-name-input', side === 'left' ? 'is-left' : 'is-right');
+      input.maxLength = 12;
+      input.setAttribute('aria-label', label);
+      return input;
+    };
+    const names = el('div', 'dday-names is-editing');
+    names.append(nameInput('left', '하트 왼쪽 이름 (보라)'), ddayHeart(), nameInput('right', '하트 오른쪽 이름 (하늘)'));
+
     const date = el('input', 'edit-input');
     date.type = 'date';
     date.value = state.dday.date || '';
@@ -2067,7 +2097,7 @@ function renderDday() {
       fillDdayView(view);
     });
     const fields = el('div', 'dday-fields');
-    fields.append(field('제목', title), field('사귄 날 (이날이 1일)', date));
+    fields.append(names, field('사귄 날 (이날이 1일)', date));
     box.append(fields);
   }
 
@@ -2439,7 +2469,14 @@ async function init() {
   // 예전 BGM(음악 파일 방식) 내용은 유튜브 플레이리스트로 새로 시작해요
   if (!Array.isArray(state.bgm.tracks)) state.bgm = { tracks: [] };
   state.bgm.tracks = state.bgm.tracks.filter((t) => t && typeof t.id === 'string' && /^[\w-]{11}$/.test(t.videoId));
-  if (typeof state.dday.title !== 'string') state.dday.title = '';
+  // 예전 "제목"(예: 크림 ♥ 챔피언)은 하트를 기준으로 왼쪽·오른쪽 이름으로 나눠요
+  if (typeof state.dday.left !== 'string' || typeof state.dday.right !== 'string') {
+    const old = typeof state.dday.title === 'string' ? state.dday.title.trim() : '';
+    const [first = '', ...rest] = old.split(/\s*[♥❤♡]️?\s*/);
+    if (typeof state.dday.left !== 'string') state.dday.left = first;
+    if (typeof state.dday.right !== 'string') state.dday.right = rest.join(' ');
+  }
+  delete state.dday.title;
   if (typeof state.dday.date !== 'string') state.dday.date = '';
   if (!CLICKER_SOUNDS.some((s) => s.id === state.clicker.sound)) state.clicker.sound = 'slime';
   if (typeof state.clicker.image !== 'string') state.clicker.image = null;

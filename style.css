@@ -1418,28 +1418,89 @@ body.editing .bgm-add.owner-only { display: grid; }
 
 .dday-fields .edit-input { min-width: 0; }
 
-.dday-title {
+/* [왼쪽 이름] 반반 하트 [오른쪽 이름]: 이름 글자색 = 자기 쪽 하트 반쪽 색 */
+.dday-names {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
   margin: 0;
   font-weight: 700;
-  color: var(--purple-deep);
-  word-break: break-word;
+  font-size: 12px;
+  line-height: 1.3;
 }
 
+.dday-name {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.dday-name.is-left,
+.dday-name-input.is-left {
+  text-align: right;
+  color: var(--purple);
+}
+
+.dday-name.is-right,
+.dday-name-input.is-right {
+  text-align: left;
+  color: var(--sky-strong);
+}
+
+.dday-name-input { font-weight: 700; }
+
+.dday-heart {
+  display: block;
+  width: 30px;
+  height: 24px;
+}
+
+.dday-heart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.dday-heart .h-left { fill: var(--purple); }
+.dday-heart .h-right { fill: var(--sky-strong); }
+.dday-heart .h-shine { fill: #fff; }
+
+/* 편집할 때는 입력 칸이 넓도록 하트를 조금 작게 */
+.dday-names.is-editing {
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.dday-names.is-editing .dday-heart {
+  width: 20px;
+  height: 16px;
+}
+
+.dday-fields .dday-name-input { padding-left: 4px; padding-right: 4px; }
+
+/* 숫자(262)가 하트와 같은 세로 줄 가운데에 오고, "일째"는 오른쪽에 붙어요 */
 .dday-num {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: baseline;
   margin: 0;
   font-family: 'Galmuri11', sans-serif;
   font-weight: 700;
   font-size: 28px;
   line-height: 1.1;
-  color: var(--purple);
+  /* 가운데 위 사이트 제목(longlivethechampion)과 같은 글자색·그림자색 */
+  color: var(--sky-deep);
   text-shadow: 2px 2px 0 var(--purple-line);
 }
 
+.dday-num::before { content: ''; }
+
 .dday-unit {
+  justify-self: start;
   margin-left: 3px;
   font-size: 13px;
-  text-shadow: none;
-  color: var(--purple-deep);
+  text-shadow: 1px 1px 0 var(--purple-line);
+  color: var(--sky-deep);
 }
 
 .dday-since,
@@ -1467,9 +1528,9 @@ body.editing .bgm-add.owner-only { display: grid; }
   text-align: left;
 }
 
-.dday-m-label { font-weight: 700; color: var(--sky-deep); }
+.dday-m-label { font-weight: 700; color: var(--purple); }
 .dday-m-date { color: var(--muted); font-family: 'Galmuri9', 'Galmuri11', sans-serif; font-size: 10px; }
-.dday-m-left { color: var(--purple); font-weight: 700; }
+.dday-m-left { color: var(--sky-deep); font-weight: 700; }
 
 .dday-list li.is-today { color: var(--purple-deep); }
 .dday-list li.is-today .dday-m-left { animation: blink 1s steps(1) infinite; }
