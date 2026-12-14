@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <!-- 브라우저 탭에 보이는 제목이에요 -->
+  <title>longlivethechampion</title>
+
+  <!-- 도트(픽셀) 느낌 한글 글꼴 "갈무리"를 인터넷에서 불러와요 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@latest/dist/galmuri.css">
+
+  <!-- 꾸미기 담당 파일(style.css)을 연결해요 -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!--
+  이 파일은 홈페이지의 "뼈대"예요.
+  글·사진·게시판 내용은 여기에 적지 않아요.
+  왼쪽 칸 맨 아래 "✎ 주인장 편집"을 누르면 화면에서 바로 쓰고 고칠 수 있어요.
+-->
+
+<!-- 편집 모드일 때만 위에 나타나는 안내 띠 -->
+<div class="edit-bar" id="edit-bar" hidden>
+  <span>✎ 편집 모드예요. 바꾼 내용은 바로 저장돼요.</span>
+  <span class="save-status" id="save-status" aria-live="polite"></span>
+  <button class="link-btn" id="logout" type="button">로그아웃</button>
+  <button class="btn" id="edit-done" type="button">편집 끝내기</button>
+</div>
+
+<!-- 연결 문제 같은 걸 알려 주는 띠 (평소엔 숨어 있어요) -->
+<p class="notice" id="notice" role="status" hidden></p>
+
+<div class="scene">
+
+  <!-- ===================== 큰 창 ===================== -->
+  <div class="window">
+    <div class="window-bar">
+      <div class="address">http://longlivethechampion.com/<span id="address-page">home</span></div>
+      <!-- 픽셀 창 버튼 (꾸미기): 내리기 / 키우기 / 닫기 -->
+      <span class="win-btns" aria-hidden="true">
+        <i class="win-btn"><svg viewBox="0 0 5 5"><path d="M0 3h5v2H0z"/></svg></i>
+        <i class="win-btn"><svg viewBox="0 0 5 5"><path d="M0 0h5v2H0zM0 2h1v3H0zM4 2h1v3H4zM1 4h3v1H1z"/></svg></i>
+        <i class="win-btn close"><svg viewBox="0 0 5 5"><path d="M0 0h1v1H0zM4 0h1v1H4zM1 1h1v1H1zM3 1h1v1H3zM2 2h1v1H2zM1 3h1v1H1zM3 3h1v1H3zM0 4h1v1H0zM4 4h1v1H4z"/></svg></i>
+      </span>
+    </div>
+
+    <div class="window-body">
+
+      <!-- ---------- 왼쪽: 프로필 칸 ---------- -->
+      <aside class="panel side">
+        <div class="counter">
+          <span>TODAY <b id="today-count">-</b></span>
+          <span>TOTAL <b id="total-count">-</b></span>
+        </div>
+
+        <div class="profile-photo-wrap">
+          <div class="profile-photo" id="profile-photo"></div>
+          <div class="owner-only photo-tools">
+            <button class="mini-btn" type="button" id="profile-photo-btn">사진 바꾸기</button>
+            <button class="mini-btn danger" type="button" id="profile-photo-remove">지우기</button>
+            <input type="file" id="profile-photo-input" accept="image/*" hidden>
+          </div>
+        </div>
+
+        <div class="name-block">
+          <p class="owner-name" id="owner-name"></p>
+          <p class="owner-sub" id="owner-sub"></p>
+        </div>
+
+        <!-- 말풍선: 자유롭게 쓰는 자기소개 -->
+        <div class="bubble free-text" id="side-text"></div>
+
+        <section class="side-box">
+          <h3 class="side-head">▸ NOW</h3>
+          <div class="side-box-body" id="now-rows"></div>
+        </section>
+
+        <p class="side-foot">© 2026 longlivethechampion<br><button class="link-btn" type="button" id="edit-toggle">✎ 주인장 편집</button></p>
+      </aside>
+
+      <!-- 다이어리 고리 (꾸미기) -->
+      <div class="rings" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+      <!-- ---------- 오른쪽: 내용 칸 ---------- -->
+      <main class="panel content-panel">
+        <header class="content-head">
+          <div>
+            <h1 class="site-title">longlivethechampion</h1>
+            <p class="quick-links">
+              <button class="link-btn" type="button" data-go="guestbook">+ 방명록 남기기</button>
+              <button class="link-btn" type="button" data-go="photos">+ 사진첩 구경</button>
+            </p>
+          </div>
+          <span class="stamp">since 2026.03.28</span>
+        </header>
+
+        <!-- 홈 -->
+        <section class="page is-active" id="page-home">
+          <div class="box welcome">
+            <h2 class="welcome-title">✦ WELCOME ✦</h2>
+            <div class="free-text" id="welcome-text"></div>
+          </div>
+
+          <div class="home-grid">
+            <div>
+              <h3 class="sec-title">NEWS</h3>
+              <ul class="news" id="news-list"></ul>
+            </div>
+            <div>
+              <h3 class="sec-title">RECENT PHOTO</h3>
+              <div class="recent-photos" id="recent-photos"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 프로필 -->
+        <section class="page" id="page-profile">
+          <h2 class="sec-title">PROFILE</h2>
+          <div class="profile-rows" id="profile-rows"></div>
+          <h3 class="sec-title">ABOUT ME</h3>
+          <div class="box">
+            <div class="free-text" id="profile-intro"></div>
+          </div>
+        </section>
+
+        <!-- 다이어리 -->
+        <section class="page" id="page-diary">
+          <h2 class="sec-title">DIARY</h2>
+          <div class="owner-only toolbar">
+            <button class="btn" type="button" id="diary-new">+ 새 일기</button>
+          </div>
+          <div id="diary-editor"></div>
+          <div id="diary-list"></div>
+        </section>
+
+        <!-- 사진첩 -->
+        <section class="page" id="page-photos">
+          <h2 class="sec-title">ALBUM</h2>
+          <p class="hint">사진을 누르면 원본 크기로 볼 수 있어요.</p>
+          <div class="owner-only toolbar">
+            <button class="btn" type="button" id="photo-add">+ 사진 올리기</button>
+            <span class="toolbar-note" id="photo-status">여러 장을 한 번에 골라도 돼요.</span>
+            <input type="file" id="photo-input" accept="image/*" multiple hidden>
+          </div>
+          <div class="gallery" id="gallery"></div>
+        </section>
+
+        <!-- 게시판 -->
+        <section class="page" id="page-board">
+          <h2 class="sec-title">BOARD</h2>
+          <div class="board-cats" id="board-cats"></div>
+          <div id="board-cat-manager"></div>
+          <div id="board-view"></div>
+        </section>
+
+        <!-- 방명록 -->
+        <section class="page" id="page-guestbook">
+          <h2 class="sec-title">GUEST BOOK</h2>
+          <form class="gb-form" id="gb-form">
+            <label class="sr-only" for="gb-writer">이름</label>
+            <input id="gb-writer" name="writer" type="text" placeholder="이름" maxlength="20" required>
+            <label class="sr-only" for="gb-message">남길 말</label>
+            <textarea id="gb-message" name="message" placeholder="한 줄 남겨 주세요 ^_^" maxlength="300" required></textarea>
+            <button class="btn" type="submit">남기기</button>
+            <p class="gb-status" id="gb-status" aria-live="polite"></p>
+          </form>
+
+          <!-- 손님들이 남긴 글이 여기에 쌓여요 -->
+          <div id="gb-list"></div>
+
+          <!-- 주인장의 첫 글 (항상 맨 아래에 있어요) -->
+          <article class="gb-entry">
+            <div class="gb-head"><strong>크림</strong><span>2026.12.14</span></div>
+            <p class="gb-body">첫 방명록은 내가! 와 줘서 고마워요. 편하게 한 줄 남겨 주세요 ^_^</p>
+          </article>
+        </section>
+      </main>
+
+      <!-- ---------- 메뉴 탭 (세로) ---------- -->
+      <nav class="tabs" aria-label="메뉴">
+        <button class="tab" type="button" data-page="home" aria-current="true">홈</button>
+        <button class="tab" type="button" data-page="profile" aria-current="false">프로필</button>
+        <button class="tab" type="button" data-page="diary" aria-current="false">다이어리</button>
+        <button class="tab" type="button" data-page="photos" aria-current="false">사진첩</button>
+        <button class="tab" type="button" data-page="board" aria-current="false">게시판</button>
+        <button class="tab" type="button" data-page="guestbook" aria-current="false">방명록</button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- ===================== 미니 BGM 창 ===================== -->
+  <aside class="bgm-window" aria-label="배경음악">
+    <div class="window-bar">
+      <!-- 픽셀 하트 버튼 (꾸미기) -->
+      <i class="win-btn heart" aria-hidden="true"><svg viewBox="0 0 7 6"><path d="M1 0h2v1H1zM4 0h2v1H4zM0 1h7v2H0zM1 3h5v1H1zM2 4h3v1H2zM3 5h1v1H3z"/></svg></i>
+      <span class="bgm-label">♪ MINI BGM</span>
+    </div>
+    <div class="bgm-body">
+      <div class="bgm-cover-wrap">
+        <div class="bgm-cover" id="bgm-cover"></div>
+        <div class="owner-only photo-tools">
+          <button class="mini-btn" type="button" id="bgm-cover-btn">표지 바꾸기</button>
+          <button class="mini-btn danger" type="button" id="bgm-cover-remove">지우기</button>
+          <input type="file" id="bgm-cover-input" accept="image/*" hidden>
+        </div>
+      </div>
+
+      <div class="bgm-info">
+        <p class="bgm-song" id="bgm-song"></p>
+        <p class="bgm-artist" id="bgm-artist"></p>
+        <div class="bgm-progress"><i id="bgm-bar"></i></div>
+        <div class="bgm-times"><span id="bgm-cur">00:00</span><span id="bgm-dur">00:00</span></div>
+        <div class="bgm-controls">
+          <button class="bgm-ctrl" type="button" id="bgm-repeat" aria-pressed="true" aria-label="반복 재생">↻</button>
+          <button class="bgm-ctrl" type="button" id="bgm-prev" aria-label="처음으로">◁◁</button>
+          <button class="bgm-ctrl play" type="button" id="bgm-play" aria-label="재생">▶</button>
+          <button class="bgm-ctrl" type="button" id="bgm-next" aria-label="10초 앞으로">▷▷</button>
+          <button class="bgm-ctrl" type="button" id="bgm-mute" aria-pressed="false" aria-label="소리 끄기">♪</button>
+        </div>
+        <p class="bgm-note" id="bgm-note" aria-live="polite"></p>
+      </div>
+      <!-- 배경음악 파일: music 폴더에 내가 가진 음악 파일을 넣고
+           아래 줄을 <audio id="bgm" src="music/파일이름.mp3" loop></audio> 로 바꿔요 -->
+      <audio id="bgm" loop></audio>
+    </div>
+  </aside>
+</div>
+
+<!-- 사진 크게 보기 창 (평소엔 숨어 있어요) -->
+<dialog class="lightbox" id="lightbox" aria-label="사진 크게 보기">
+  <div class="lightbox-inner">
+    <div id="lightbox-body"></div>
+    <button class="btn lightbox-close" id="lightbox-close" type="button">닫기</button>
+  </div>
+</dialog>
+
+<!-- 주인장 로그인 창 (평소엔 숨어 있어요) -->
+<dialog class="login" id="login" aria-labelledby="login-title">
+  <form class="login-inner" id="login-form">
+    <h2 class="sec-title" id="login-title">주인장 로그인</h2>
+    <label class="field">
+      <span class="field-label">이메일</span>
+      <input class="edit-input" id="login-email" name="email" type="email" autocomplete="username" required>
+    </label>
+    <label class="field">
+      <span class="field-label">비밀번호</span>
+      <input class="edit-input" id="login-password" name="password" type="password" autocomplete="current-password" required>
+    </label>
+    <p class="login-msg" id="login-msg" aria-live="polite"></p>
+    <div class="form-actions">
+      <button class="mini-btn" id="login-cancel" type="button">닫기</button>
+      <button class="btn" type="submit">로그인</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 인터넷 저장소(Supabase) 도구 → 주소·키 → 저장 담당 → 화면 담당 순서로 연결해요 -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="store.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
