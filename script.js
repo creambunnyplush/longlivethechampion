@@ -2116,15 +2116,16 @@ const CLICKER_MOTION = {
       { transform: 'scale(1, 1)' },
     ],
   },
-  // 왁뿌볼: 살짝 눌리면서 잘게 사르르 떨려요
+  // 왁뿌볼: 빠각! 빠각! 두 번 꾹꾹 눌리며 살짝 흔들려요
   wax: {
-    duration: 420,
+    duration: 480,
     frames: [
       { transform: 'scale(1, 1) rotate(0deg)' },
-      { transform: 'scale(1.06, 0.92) rotate(-1.5deg)', offset: 0.14 },
-      { transform: 'scale(1.04, 0.95) rotate(1.2deg)', offset: 0.3 },
-      { transform: 'scale(1.03, 0.97) rotate(-0.8deg)', offset: 0.46 },
-      { transform: 'scale(1.01, 0.99) rotate(0.5deg)', offset: 0.64 },
+      { transform: 'scale(1.07, 0.9) rotate(-2deg)', offset: 0.1 },
+      { transform: 'scale(1.02, 0.97) rotate(1deg)', offset: 0.24 },
+      { transform: 'scale(1.06, 0.91) rotate(2deg)', offset: 0.36 },
+      { transform: 'scale(1.01, 0.98) rotate(-1deg)', offset: 0.52 },
+      { transform: 'scale(1.02, 0.97) rotate(0.5deg)', offset: 0.7 },
       { transform: 'scale(1, 1) rotate(0deg)' },
     ],
   },
@@ -2209,27 +2210,32 @@ const Asmr = (() => {
         pop(t + rand(0.05, 0.3), { freq: rand(130, 250), rise: rand(1.4, 1.9), dur: rand(0.06, 0.09), peak: rand(0.1, 0.18) });
       }
     },
-    // 왁뿌볼: 얇은 겉껍질이 부드럽게 사르르 바스라지는 소리
-    // (날카로운 "딱" 없이, 작고 둥근 알갱이 소리가 잘게 이어지다 잦아들어요)
+    // 왁뿌볼: 얇은 왁스 껍질이 빠각빠각 깨지는 소리
+    // 한 번 누르면 "빠각"이 2~3번 이어져요. 빠 = 껍질이 탁 깨지는 또렷한 소리, 각 = 금 가며 잘게 부서지는 조각
     wax(t) {
-      const len = rand(0.32, 0.42);
-      // 바탕에 깔리는 사르륵
-      hiss(t, { dur: len, peak: 0.08, attack: 0.02, type: 'bandpass', from: 2300, to: 1200, q: 0.7 });
-      // 바스락 알갱이들: 처음에 조금 더 몰리고, 뒤로 갈수록 작고 드물게
-      const n = 45 + Math.floor(Math.random() * 20);
-      for (let i = 0; i < n; i += 1) {
-        const at = Math.pow(Math.random(), 1.4) * len;
-        const fade = 1 - (at / len) * 0.8;
-        hiss(t + at, {
-          dur: rand(0.006, 0.02), peak: rand(0.03, 0.15) * fade, attack: rand(0.0015, 0.003),
-          type: 'bandpass', from: rand(1000, 3800), q: rand(0.7, 1.8),
-        });
+      const cracks = 2 + Math.floor(Math.random() * 2);
+      let at = t;
+      for (let c = 0; c < cracks; c += 1) {
+        const level = 1 - c * 0.18;  // 뒤로 갈수록 조금씩 작게
+        // 빠: 짧고 또렷하게 (너무 높은 소리는 빼서 귀가 아프지 않게)
+        hiss(at, { dur: 0.018, peak: 1.1 * level, attack: 0.0006, type: 'bandpass', from: rand(1800, 2600), to: rand(1200, 1600), q: 1.2 });
+        // 껍질 두께감 (살짝 묵직한 몸통)
+        hiss(at, { dur: 0.035, peak: 0.45 * level, attack: 0.001, type: 'bandpass', from: rand(700, 1000), q: 1 });
+        // 각: 바로 뒤따라 잘게 갈라지는 조각들
+        const n = 8 + Math.floor(Math.random() * 6);
+        for (let i = 0; i < n; i += 1) {
+          hiss(at + 0.006 + Math.pow(Math.random(), 1.6) * 0.06, {
+            dur: rand(0.004, 0.012), peak: rand(0.15, 0.5) * level, attack: 0.0006,
+            type: 'bandpass', from: rand(1500, 4500), q: rand(1, 2.5),
+          });
+        }
+        at += rand(0.09, 0.14);
       }
-      // 아주 작은 반짝이는 결 (너무 튀지 않게 조그맣게)
-      for (let i = 0; i < 12; i += 1) {
-        hiss(t + rand(0, len * 0.8), {
-          dur: rand(0.004, 0.01), peak: rand(0.015, 0.045), attack: 0.0015,
-          type: 'bandpass', from: rand(4000, 6000), q: 1.2,
+      // 마지막에 부스러기가 사르르
+      for (let i = 0; i < 8; i += 1) {
+        hiss(at + rand(0, 0.08), {
+          dur: rand(0.005, 0.012), peak: rand(0.02, 0.06), attack: 0.001,
+          type: 'bandpass', from: rand(2000, 4000), q: 1.2,
         });
       }
     },
