@@ -169,12 +169,14 @@
         <!-- 사진첩 -->
         <section class="page" id="page-photos">
           <h2 class="sec-title">ALBUM</h2>
-          <p class="hint">사진을 누르면 원본 크기로 볼 수 있어요.</p>
+          <p class="hint">사진을 누르면 크게 보고 댓글도 달 수 있어요.</p>
           <div class="writer-only toolbar">
             <button class="btn" type="button" id="photo-add">+ 사진 올리기</button>
             <span class="toolbar-note" id="photo-status">여러 장을 한 번에 골라도 돼요.</span>
             <input type="file" id="photo-input" accept="image/*" multiple hidden>
           </div>
+          <!-- 사진 하나 보기 (…/#album/사진번호) — 이때는 위 안내·버튼과 목록이 숨어요 -->
+          <div id="photo-view"></div>
           <div class="gallery" id="gallery"></div>
         </section>
 

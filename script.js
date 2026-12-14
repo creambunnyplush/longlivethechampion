@@ -539,8 +539,43 @@ const ADDRESS = {
   photos: 'album', board: 'board', guestbook: 'guestbook',
 };
 
+const PAGE_OF = Object.fromEntries(Object.entries(ADDRESS).map(([page, name]) => [name, page]));
+
+/* 글·사진·일기마다 고유 주소가 있어요 (공유하거나 새 탭으로 열 수 있게)
+     …/#board/글번호   게시판 글 하나
+     …/#album/사진번호  사진 하나 (사진 페이지)
+     …/#diary/일기번호  일기 하나 (펼쳐서 보여 줘요) */
+let currentPage = 'home';
+let photoView = null;   // 사진첩: 지금 크게 보는 사진 id (null = 목록)
+let diaryFocus = null;  // 다이어리: 주소로 연 일기 id
+
+// 사진 주소에는 파일 확장자(.jpg 같은 것)를 빼요
+const photoKey = (id) => String(id).replace(/\.[a-z0-9]+$/i, '');
+const findPhoto = (key) => state.photos.find((p) => p.id === key || photoKey(p.id) === key);
+
+// 지금 보이는 화면의 주소 (예: board/abc123, album/xyz)
+function routeOf(page) {
+  const base = ADDRESS[page] || page;
+  if (page === 'board' && boardView.mode === 'read') return `${base}/${boardView.id}`;
+  if (page === 'photos' && photoView && !editing) return `${base}/${photoKey(photoView)}`;
+  if (page === 'diary' && diaryFocus) return `${base}/${diaryFocus}`;
+  return base;
+}
+
+// 주소창(진짜·꾸밈 둘 다)을 지금 화면에 맞춰요. 방문 기록은 늘리지 않아요
+function syncAddress() {
+  const route = routeOf(currentPage);
+  $('address-page').textContent = route;
+  if (location.hash === `#${route}`) return;
+  try {
+    history.replaceState(history.state, '', `#${route}`);
+  } catch {
+    // 주소를 못 바꿔도 페이지는 잘 바뀌어요
+  }
+}
+
 function showPage(name) {
-  $('address-page').textContent = ADDRESS[name] || name;
+  currentPage = name;
   tabs.forEach((tab) => {
     tab.setAttribute('aria-current', tab.dataset.page === name ? 'true' : 'false');
   });
@@ -548,21 +583,86 @@ function showPage(name) {
     page.classList.toggle('is-active', page.id === `page-${name}`);
   });
   contentPanel.scrollTop = 0;
+  syncAddress();
+}
+
+// 주소(#board/abc)를 읽어서 어느 페이지의 무엇을 볼지 정해요. 페이지 이름을 돌려줘요 (모르는 주소면 null)
+function readRoute() {
+  let name = '';
+  let key = '';
   try {
-    history.replaceState(null, '', `#${name}`);
+    [name = '', key = ''] = decodeURIComponent(location.hash.slice(1)).split('/');
   } catch {
-    // 주소를 못 바꿔도 페이지는 잘 바뀌어요
+    return null;
   }
+  const page = PAGE_OF[name] || name;
+  if (!page || !document.getElementById(`page-${page}`)) return null;
+  if (page === 'board') {
+    if (key) boardView = { mode: 'read', id: key };
+    else if (boardView.mode === 'read') boardView = { mode: 'list' };
+  }
+  if (page === 'photos') photoView = key ? (findPhoto(key)?.id ?? null) : null;
+  if (page === 'diary') diaryFocus = key && state.diary.some((d) => d.id === key) ? key : null;
+  return page;
+}
+
+// 주소로 연 일기를 화면에 보이게
+function scrollToDiaryFocus() {
+  if (!diaryFocus) return;
+  const entry = document.querySelector(`.diary-entry[data-id="${CSS.escape(diaryFocus)}"]`);
+  entry?.scrollIntoView({ block: 'nearest' });
+}
+
+// 글 제목·사진을 누르거나, 뒤로 가기를 누르거나, 주소를 직접 바꾸면 여기로 와요
+window.addEventListener('hashchange', (event) => {
+  const page = readRoute();
+  if (!page) return;
+  if (introOpen) closeIntro();
+  // 목록에서 글·사진을 열었으면 표시해 둬요 → "← 목록"이 뒤로 가기처럼 돌아가요
+  const from = new URL(event.oldURL).hash.slice(1);
+  if (location.hash.includes('/') && from === (ADDRESS[page] || page)) {
+    try { history.replaceState({ fromList: true }, ''); } catch { /* 괜찮아요 */ }
+  }
+  if (page === 'board') renderBoard();
+  if (page === 'photos') renderGallery();
+  if (page === 'diary') renderDiary();
+  showPage(page);
+  scrollToDiaryFocus();
+});
+
+// "← 목록": 목록에서 열었으면 뒤로 가기, 공유 주소로 바로 왔으면 목록을 새로 보여 줘요
+function backToList(reset) {
+  if (history.state && history.state.fromList) {
+    history.back();
+    return;
+  }
+  reset();
+}
+
+// 다른 페이지로 가는 진짜 링크 (새 탭으로 열기·주소 복사도 돼요)
+function routeLink(route, className, text) {
+  const a = el('a', className, text);
+  a.href = `#${route}`;
+  return a;
 }
 
 tabs.forEach((tab) => {
   tab.addEventListener('click', () => {
-    // 게시판 탭을 누르면 글 보기에서 목록으로 돌아가요
-    if (tab.dataset.page === 'board' && boardView.mode === 'read') {
+    // 탭을 누르면 글·사진 하나 보기에서 목록으로 돌아가요
+    const page = tab.dataset.page;
+    if (page === 'board' && boardView.mode === 'read') {
       boardView = { mode: 'list' };
       renderBoard();
     }
-    showPage(tab.dataset.page);
+    if (page === 'photos' && photoView) {
+      photoView = null;
+      renderGallery();
+    }
+    if (page === 'diary' && diaryFocus) {
+      diaryFocus = null;
+      renderDiary();
+    }
+    showPage(page);
   });
 });
 
@@ -919,9 +1019,27 @@ armButton($('profile-photo-remove'), '정말 지울까요?', async () => {
 
 /* ---------- 9. 사진첩 ---------- */
 
+let galleryRender = 0;  // 사진첩을 여러 번 연달아 그릴 때, 마지막 것만 화면에 남겨요
+
 async function renderGallery() {
   const box = $('gallery');
+  const viewBox = $('photo-view');
   const photos = state.photos;
+  const token = ++galleryRender;
+
+  // 사진 하나 보기 (…/#album/사진번호) — 꾸미기 모드에서는 목록을 보여 줘요
+  if (photoView && !findPhoto(photoView)) photoView = null;
+  const viewing = Boolean(photoView) && !editing;
+  if (viewing) {
+    const view = await makePhotoView(findPhoto(photoView));
+    if (token !== galleryRender) return;
+    $('page-photos').classList.add('is-viewing');
+    viewBox.replaceChildren(view);
+    box.replaceChildren();
+    if (currentPage === 'photos') syncAddress();
+    renderRecentPhotos();
+    return;
+  }
 
   const cards = await Promise.all(photos.map(async (photo, index) => {
     const { full, small } = await photoURLs(photo);
@@ -933,7 +1051,8 @@ async function renderGallery() {
     img.loading = 'lazy';
 
     if (!editing) {
-      const card = button('', 'photo-card', () => openLightbox(full, caption, small, photo.id));
+      // 누르면 사진 하나 보기 페이지로 (진짜 링크라 새 탭으로도 열려요)
+      const card = routeLink(`${ADDRESS.photos}/${photoKey(photo.id)}`, 'photo-card');
       const cap = el('span', 'photo-cap', caption);
       const n = commentCount(`photo:${photo.id}`);
       if (n) cap.append(el('span', 'comment-cnt', ` [${n}]`));
@@ -976,11 +1095,63 @@ async function renderGallery() {
     return card;
   }));
 
+  if (token !== galleryRender) return;
+  $('page-photos').classList.remove('is-viewing');
+  viewBox.replaceChildren();
   box.replaceChildren(...cards);
   if (photos.length === 0) {
     box.append(el('p', 'empty', canWrite() ? '"+ 사진 올리기"를 눌러 첫 사진을 올려 보세요.' : '아직 사진이 없어요.'));
   }
+  if (currentPage === 'photos') syncAddress();
   renderRecentPhotos();
+}
+
+// 사진 하나 보기 페이지: 제목·날짜, 큰 사진(누르면 원본), ← 목록 · ◀ 이전 · 다음 ▶ · 공유, 댓글
+async function makePhotoView(photo) {
+  const index = state.photos.indexOf(photo);
+  const { full, small } = await photoURLs(photo);
+  const caption = photo.caption || formatDay(photo.createdAt);
+
+  const article = el('article', 'post-view photo-view');
+  const head = el('div', 'post-head');
+  head.append(el('h3', 'post-view-title', caption), el('span', 'post-date', formatDateTime(photo.createdAt)));
+
+  // 작은 미리보기를 먼저 보여 주고, 원본이 다 불러와지면 바꿔요
+  const pic = button('', 'photo-view-pic', () => openLightbox(full, caption, small));
+  pic.setAttribute('aria-label', `${caption} 원본 크기로 보기`);
+  const img = el('img', 'photo-view-img');
+  img.src = small;
+  img.alt = caption;
+  if (small !== full) {
+    const original = new Image();
+    original.onload = () => { img.src = full; };
+    original.src = full;
+  }
+  pic.append(img);
+
+  const go = (i) => {
+    photoView = state.photos[i].id;
+    renderGallery();
+    contentPanel.scrollTop = 0;
+  };
+  const prev = button('◀ 이전', 'mini-btn', () => go(index - 1));
+  prev.disabled = index <= 0;
+  const next = button('다음 ▶', 'mini-btn', () => go(index + 1));
+  next.disabled = index >= state.photos.length - 1;
+
+  const actions = el('div', 'form-actions');
+  actions.append(
+    button('← 목록', 'mini-btn', () => backToList(() => {
+      photoView = null;
+      renderGallery();
+    })),
+    prev,
+    next,
+    shareButton(() => ({ title: photo.caption || '사진', route: `${ADDRESS.photos}/${photoKey(photo.id)}` })),
+  );
+
+  article.append(head, pic, actions, commentSection(`photo:${photo.id}`, { title: 'COMMENT' }));
+  return article;
 }
 
 // 원본 주소와 미리보기 주소 (미리보기가 없는 옛 사진은 원본을 같이 써요)
@@ -999,9 +1170,9 @@ async function renderRecentPhotos() {
     return;
   }
   const thumbs = await Promise.all(recent.map(async (photo) => {
-    const { full, small } = await photoURLs(photo);
+    const { small } = await photoURLs(photo);
     const caption = photo.caption || formatDay(photo.createdAt);
-    const thumb = button('', 'thumb', () => openLightbox(full, caption, small, photo.id));
+    const thumb = routeLink(`${ADDRESS.photos}/${photoKey(photo.id)}`, 'thumb');
     thumb.setAttribute('aria-label', caption);
     const img = el('img');
     img.src = small;
@@ -1118,6 +1289,32 @@ function copyButton(label, getText) {
     clearTimeout(timer);
     timer = setTimeout(() => { b.textContent = label; }, 1600);
   });
+  return b;
+}
+
+// 공유 버튼: 휴대폰은 공유 창(카톡·메시지 등)을 열고, 컴퓨터는 주소를 복사해요
+//   getInfo() → { title, route }  (route 예: 'board/abc123')
+function shareButton(getInfo) {
+  const label = '공유';
+  let timer = null;
+  const b = button(label, 'mini-btn share-btn', async () => {
+    const { title, route } = getInfo();
+    const url = `${SITE_URL}#${route}`;
+    const phone = typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches;
+    if (phone) {
+      try {
+        await navigator.share({ title: `${title} · longlivethechampion`, url });
+        return;
+      } catch (error) {
+        if (error && error.name === 'AbortError') return;  // 공유 창을 그냥 닫은 경우
+      }
+    }
+    const ok = await copyText(url);
+    b.textContent = ok ? '링크 복사했어요 ✓' : '복사하지 못했어요 ✕';
+    clearTimeout(timer);
+    timer = setTimeout(() => { b.textContent = label; }, 1800);
+  });
+  b.title = '주소를 공유해요 (휴대폰은 공유 창, 컴퓨터는 링크 복사)';
   return b;
 }
 
@@ -1543,6 +1740,7 @@ lightbox.addEventListener('click', (event) => {
 /* ---------- 10. 다이어리 ---------- */
 
 function renderDiary() {
+  if (diaryFocus && !state.diary.some((d) => d.id === diaryFocus)) diaryFocus = null;  // 지워진 일기
   const editorBox = $('diary-editor');
   editorBox.replaceChildren();
   if (canWrite() && diaryEditId) {
@@ -1559,7 +1757,9 @@ function renderDiary() {
   const list = $('diary-list');
   list.replaceChildren(...entries.map((entry, index) => {
     const details = el('details', 'diary-entry');
-    details.open = index === 0;
+    details.dataset.id = entry.id;
+    // 주소(…/#diary/일기번호)로 왔으면 그 일기를, 아니면 맨 위 일기를 펼쳐요
+    details.open = diaryFocus ? entry.id === diaryFocus : index === 0;
 
     const summary = el('summary');
     summary.append(
@@ -1571,8 +1771,12 @@ function renderDiary() {
     if (entry.meta) body.append(el('p', 'diary-meta', entry.meta));
     body.append(RichText.render(entry.body));
 
+    // 공유는 누구나, 수정·삭제는 주인장만
+    const tools = el('div', 'item-tools');
+    tools.append(shareButton(() => ({ title: entry.title || '일기', route: `${ADDRESS.diary}/${entry.id}` })));
+    body.append(tools);
+
     if (canWrite()) {
-      const tools = el('div', 'item-tools');
       tools.append(
         button('수정', 'mini-btn', () => {
           diaryEditId = entry.id;
@@ -1586,7 +1790,6 @@ function renderDiary() {
           renderNews();
         }),
       );
-      body.append(tools);
     }
 
     details.append(summary, body);
@@ -1594,6 +1797,7 @@ function renderDiary() {
   }));
 
   if (entries.length === 0) list.append(el('p', 'empty', '아직 일기가 없어요.'));
+  if (currentPage === 'diary') syncAddress();
 }
 
 function makeDiaryForm() {
@@ -1674,11 +1878,13 @@ function renderBoard() {
       postForm.dataset.for = key;
     }
     view.replaceChildren(postForm);
+    if (currentPage === 'board') syncAddress();
     return;
   }
   postForm = null;
   if (boardView.mode === 'read') view.replaceChildren(makePostView(boardView.id));
   else view.replaceChildren(makePostList());
+  if (currentPage === 'board') syncAddress();  // 글을 열면 …/#board/글번호, 목록이면 …/#board
 }
 
 // 카테고리 버튼 줄
@@ -1798,11 +2004,7 @@ function makePostList() {
     li.append(
       el('span', 'post-no', String(posts.length - index)),
       el('span', 'tag', catName(post.catId)),
-      button(post.title || '(제목 없음)', 'post-title', () => {
-        boardView = { mode: 'read', id: post.id };
-        renderBoard();
-        contentPanel.scrollTop = 0;
-      }),
+      routeLink(`board/${post.id}`, 'post-title', post.title || '(제목 없음)'),
     );
     const n = commentCount(`post:${post.id}`);
     if (n) li.append(el('span', 'comment-cnt', `[${n}]`));
@@ -1830,10 +2032,13 @@ function makePostView(id) {
   );
 
   const actions = el('div', 'form-actions');
-  actions.append(button('← 목록', 'mini-btn', () => {
-    boardView = { mode: 'list' };
-    renderBoard();
-  }));
+  actions.append(
+    button('← 목록', 'mini-btn', () => backToList(() => {
+      boardView = { mode: 'list' };
+      renderBoard();
+    })),
+    shareButton(() => ({ title: post.title || '게시판 글', route: `board/${post.id}` })),
+  );
 
   if (canWrite()) {
     actions.append(
@@ -1916,16 +2121,13 @@ function makePostForm(id) {
 function renderNews() {
   const items = [
     ...state.diary.map((d) => ({
-      type: '다이어리', title: d.title, at: d.createdAt || d.date,
-      go: () => showPage('diary'),
+      type: '다이어리', title: d.title, at: d.createdAt || d.date, route: `${ADDRESS.diary}/${d.id}`,
     })),
     ...state.board.posts.map((p) => ({
-      type: '게시판', title: p.title, at: p.createdAt,
-      go: () => { boardView = { mode: 'read', id: p.id }; renderBoard(); showPage('board'); },
+      type: '게시판', title: p.title, at: p.createdAt, route: `${ADDRESS.board}/${p.id}`,
     })),
     ...state.photos.map((ph) => ({
-      type: '사진첩', title: ph.caption || '새 사진', at: ph.createdAt,
-      go: () => showPage('photos'),
+      type: '사진첩', title: ph.caption || '새 사진', at: ph.createdAt, route: `${ADDRESS.photos}/${photoKey(ph.id)}`,
     })),
   ]
     .sort((a, b) => String(b.at).localeCompare(String(a.at)))
@@ -1941,7 +2143,7 @@ function renderNews() {
     const li = el('li');
     li.append(
       el('span', 'tag', item.type),
-      button(item.title || '(제목 없음)', 'news-link', item.go),
+      routeLink(item.route, 'news-link', item.title || '(제목 없음)'),
       el('span', 'date', formatShort(item.at)),
     );
     list.append(li);
@@ -3180,9 +3382,9 @@ async function init() {
   // 주소 뒤에 # 없이 들어왔으면 인트로부터 (이미지가 없으면 바로 홈)
   if (introOpen) openIntro();
 
-  // 주소 끝에 #board 처럼 붙어 있으면 그 페이지부터 열어요
-  const startPage = location.hash.slice(1);
-  if (startPage && document.getElementById(`page-${startPage}`)) showPage(startPage);
+  // 주소 끝에 #board 나 #board/글번호 처럼 붙어 있으면 그 페이지(그 글·사진·일기)부터 열어요
+  const startPage = readRoute();
+  if (startPage) showPage(startPage);
 
   // 전에 로그인해 둔 주인장이면 처음부터 글쓰기 버튼을 보여 줘요
   // (손님은 로그인 기록이 없어서 인터넷에 묻지 않고 바로 넘어가요)
@@ -3196,6 +3398,7 @@ async function init() {
   updateOwnerUI();
 
   renderAll();
+  scrollToDiaryFocus();
   countVisit();
   reloadGuestbook();
   reloadComments();

@@ -797,6 +797,37 @@ body.editing .bubble::after { display: none; }
   --sc: var(--purple-line);
 }
 
+/* 글·사진이 진짜 링크(새 탭으로 열기 가능)가 되어서 밑줄만 빼요 */
+a.photo-card,
+a.thumb,
+a.post-title,
+a.news-link { text-decoration: none; }
+
+a.post-title:hover,
+a.news-link:hover { text-decoration: underline; }
+
+/* 사진 하나 보기 페이지 */
+#page-photos.is-viewing .hint,
+#page-photos.is-viewing .toolbar,
+#page-photos.is-viewing .gallery { display: none; }
+
+.photo-view-pic {
+  display: block;
+  width: 100%;
+  padding: 6px;
+  font: inherit;
+  background: var(--sky-soft);
+  border: 0;
+  cursor: zoom-in;
+}
+
+.photo-view-img {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin: 0 auto;
+}
+
 .photo-card.is-editing {
   display: grid;
   gap: 6px;
