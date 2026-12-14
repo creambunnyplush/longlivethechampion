@@ -2481,8 +2481,11 @@ body:has(.intro:not([hidden])) { overflow: hidden; }
   max-width: 100%;
 }
 
+.intro-pic { width: 100%; }
+
 .intro-img {
   display: block;
+  margin: 0 auto;  /* 큰 그림도 정가운데 */
   max-width: min(100%, 960px);
   max-height: calc(100vh - 110px);
   max-height: calc(100dvh - 110px);
