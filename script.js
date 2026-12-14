@@ -28,6 +28,14 @@ const DEFAULTS = {
   profileIntro: '여기에 나를 소개하는 글을 자유롭게 적어요.',
   profilePhoto: null,
   siteIcon: null,  // 사이트 아이콘·링크 미리보기를 어느 프로필 사진으로 만들었는지
+  // 망향추종: 캐릭터 두 명, 서사 타임라인, 소중한 물건, 대화
+  nsChars: [
+    { id: 'ch-1', photo: null, name: '', title: '', info: '', quote: '', desc: '', keywords: [] },
+    { id: 'ch-2', photo: null, name: '', title: '', info: '', quote: '', desc: '', keywords: [] },
+  ],
+  nsTimeline: [],  // { id, label, title, body }
+  nsItems: [],     // { id, photo, name, owner(0·1·null), desc }
+  nsTalk: [],      // { id, who(0·1·'note'), text }
   diary: [
     {
       id: 'diary-1',
@@ -536,7 +544,7 @@ const contentPanel = document.querySelector('.content-panel');
 
 // 창 위 주소창에 보이는 이름
 const ADDRESS = {
-  home: 'home', profile: 'profile', diary: 'diary',
+  home: 'home', profile: 'profile', nostalgia: 'nostalgiaseeker', diary: 'diary',
   photos: 'album', board: 'board', guestbook: 'guestbook',
 };
 
@@ -1915,6 +1923,406 @@ $('diary-new').addEventListener('click', () => {
   diaryEditId = 'new';
   renderDiary();
 });
+
+
+/* ---------- 10-1. 망향추종 (…/#nostalgiaseeker) ----------
+   캐릭터 두 명의 카드, 서사 타임라인, 소중한 물건, 둘이 나누는 대화(말풍선).
+   손님에게는 예쁘게 보여 주고, 꾸미기 모드에서는 전부 고치고 · 더하고 · 지울 수 있어요.
+   캐릭터 1(왼쪽)은 보라색, 캐릭터 2(오른쪽)는 하늘색이에요. (디데이 하트처럼) */
+
+// 저장된 내용이 이상한 모양이어도 화면이 깨지지 않게 다듬어요
+function normalizeNostalgia() {
+  const str = (v) => (typeof v === 'string' ? v : '');
+  const pic = (v) => (typeof v === 'string' && v ? v : null);
+  const objects = (list) => (Array.isArray(list) ? list.filter((x) => x && typeof x === 'object') : []);
+
+  const chars = Array.isArray(state.nsChars) ? state.nsChars : [];
+  state.nsChars = [0, 1].map((i) => {
+    const c = chars[i] && typeof chars[i] === 'object' ? chars[i] : {};
+    return {
+      id: str(c.id) || `ch-${i + 1}`, photo: pic(c.photo),
+      name: str(c.name), title: str(c.title), info: str(c.info), quote: str(c.quote), desc: str(c.desc),
+      keywords: Array.isArray(c.keywords) ? c.keywords.filter((k) => typeof k === 'string' && k.trim()) : [],
+    };
+  });
+  state.nsTimeline = objects(state.nsTimeline).map((t) => ({
+    id: str(t.id) || uid(), label: str(t.label), title: str(t.title), body: str(t.body),
+  }));
+  state.nsItems = objects(state.nsItems).map((t) => ({
+    id: str(t.id) || uid(), photo: pic(t.photo), name: str(t.name),
+    owner: t.owner === 0 || t.owner === 1 ? t.owner : null, desc: str(t.desc),
+  }));
+  state.nsTalk = objects(state.nsTalk).map((t) => ({
+    id: str(t.id) || uid(), who: t.who === 1 || t.who === 'note' ? t.who : 0, text: str(t.text),
+  }));
+}
+
+// 이름을 아직 안 적었으면 "캐릭터 1"
+const nsName = (i) => state.nsChars[i].name.trim() || `캐릭터 ${i + 1}`;
+const nsHasChar = (c) => Boolean(c.photo || c.name.trim() || c.title.trim() || c.info.trim()
+  || c.quote.trim() || c.desc.trim() || c.keywords.length);
+
+// 저장소 사진을 넣은 <img> (주소는 바로 나와요)
+function nsImage(id, alt, className) {
+  const img = el('img', className);
+  img.alt = alt;
+  img.loading = 'lazy';
+  Store.photoURL(id).then((url) => { img.src = url; });
+  return img;
+}
+
+// 누르면 크게 보는 사진
+function nsZoomPic(id, caption, className) {
+  const pic = button('', className, async () => openLightbox(await Store.photoURL(id), caption));
+  pic.setAttribute('aria-label', `${caption} 크게 보기`);
+  pic.append(nsImage(id, caption));
+  return pic;
+}
+
+function renderNostalgia() {
+  renderNsChars();
+  renderNsTimeline();
+  renderNsItems();
+  renderNsTalk();
+  const anything = state.nsChars.some(nsHasChar) || state.nsTimeline.length || state.nsItems.length || state.nsTalk.length;
+  $('ns-empty').hidden = editing || Boolean(anything);
+}
+
+/* 꾸미기 모드 도우미 */
+
+// 사진 올리기 · 바꾸기 · 지우기 버튼 (올리면 저장하고, 예전 사진은 창고에서 지워요)
+function nsPhotoTools(target, key, maxSize) {
+  const tools = el('div', 'ns-photo-tools');
+  const fileInput = el('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.hidden = true;
+  const status = el('span', 'ns-status');
+  status.setAttribute('aria-live', 'polite');
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    status.textContent = '사진 올리는 중…';
+    let id;
+    try {
+      id = await uploadSmall(file, maxSize, true);  // 배경이 투명한 그림도 그대로 (GIF는 움직이는 채로)
+    } catch (error) {
+      status.textContent = error.message;
+      return;
+    }
+    const old = target.photo;
+    target.photo = id;
+    if (await saveNow(key)) {
+      if (old) Store.removePhoto(old);
+      renderNostalgia();
+    } else {
+      target.photo = old;
+      Store.removePhoto(id);
+      status.textContent = '저장하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.';
+    }
+  });
+
+  tools.append(button(target.photo ? '사진 바꾸기' : '사진 올리기', 'mini-btn', () => fileInput.click()));
+  if (target.photo) {
+    tools.append(confirmButton('사진 지우기', 'mini-btn danger', '정말 지울까요?', async () => {
+      const old = target.photo;
+      target.photo = null;
+      if (await saveNow(key)) Store.removePhoto(old);
+      else target.photo = old;
+      renderNostalgia();
+    }));
+  }
+  tools.append(fileInput, status);
+  return tools;
+}
+
+// 사진 미리보기 칸 (꾸미기 모드)
+function nsPhotoPreview(id, className) {
+  const box = el('div', `ns-photo ${className || ''}`);
+  if (id) box.append(nsImage(id, ''));
+  else box.append(el('span', 'ns-photo-empty', '사진 없음'));
+  return box;
+}
+
+// ▲ ▼ 삭제 (목록 안 순서 바꾸기·지우기)
+function nsItemTools(list, item, key) {
+  const tools = el('div', 'ns-tools');
+  const index = list.indexOf(item);
+  const move = (direction) => () => {
+    if (moveItem(list, list.indexOf(item), direction)) {
+      saveNow(key);
+      renderNostalgia();
+    }
+  };
+  const up = button('▲', 'mini-btn', move(-1));
+  up.disabled = index === 0;
+  up.setAttribute('aria-label', '위로');
+  const down = button('▼', 'mini-btn', move(1));
+  down.disabled = index === list.length - 1;
+  down.setAttribute('aria-label', '아래로');
+  const del = confirmButton('삭제', 'mini-btn danger', '정말 삭제?', async () => {
+    list.splice(list.indexOf(item), 1);
+    if (await saveNow(key) && item.photo) Store.removePhoto(item.photo);
+    renderNostalgia();
+  });
+  tools.append(up, down, del);
+  return tools;
+}
+
+// 한 줄 칸 · 여러 줄 칸 (적으면 잠시 뒤 저장)
+function nsInput(target, prop, key, label, placeholder, maxLength) {
+  const input = textInput(target[prop], placeholder, (value) => {
+    target[prop] = value;
+    saveLater(key);
+  });
+  if (maxLength) input.maxLength = maxLength;
+  return field(label, input);
+}
+
+function nsArea(target, prop, key, label, placeholder, rows) {
+  const area = textArea(target[prop], placeholder, (value) => {
+    target[prop] = value;
+    saveLater(key);
+  }, Math.max(rows, target[prop].split('\n').length + 1));
+  return field(label, area);
+}
+
+// "+ 추가" 버튼: 새 칸을 만들고 첫 칸에 바로 글을 쓸 수 있게
+function nsAddButton(label, boxId, onAdd) {
+  return button(label, 'mini-btn add', () => {
+    onAdd();
+    renderNostalgia();
+    $(boxId).querySelector('.ns-edit:last-of-type input, .ns-edit:last-of-type textarea')?.focus();
+  });
+}
+
+/* 1) 캐릭터 카드 두 장 */
+
+function renderNsChars() {
+  const box = $('ns-chars');
+  if (editing) {
+    box.replaceChildren(...state.nsChars.map(nsCharEditor));
+    return;
+  }
+  box.replaceChildren(...state.nsChars.map((c, i) => (nsHasChar(c) ? nsCharCard(c, i) : null)).filter(Boolean));
+}
+
+function nsCharCard(c, i) {
+  const card = el('article', `ns-char ns-c${i}`);
+  if (c.photo) card.append(nsZoomPic(c.photo, nsName(i), 'ns-photo'));
+  if (c.name.trim()) card.append(el('h3', 'ns-name', c.name));
+  if (c.title.trim()) card.append(el('p', 'ns-title', c.title));
+  if (c.info.trim()) card.append(el('p', 'ns-info', c.info));
+  if (c.quote.trim()) card.append(el('p', 'ns-quote', c.quote.trim()));
+  if (c.desc.trim()) card.append(el('p', 'ns-desc', c.desc.trim()));
+  if (c.keywords.length) {
+    const list = el('ul', 'ns-keywords');
+    c.keywords.forEach((k) => list.append(el('li', '', k.trim())));
+    card.append(list);
+  }
+  return card;
+}
+
+function nsCharEditor(c, i) {
+  const key = 'nsChars';
+  const box = el('div', `ns-edit ns-c${i}`);
+  const head = el('div', 'ns-edit-head');
+  head.append(el('span', 'ns-edit-title', `캐릭터 ${i + 1} (${i === 0 ? '보라색' : '하늘색'})`));
+
+  const top = el('div', 'ns-edit-photo');
+  top.append(nsPhotoPreview(c.photo, 'is-small'), nsPhotoTools(c, key, 800));
+
+  const keywords = textInput(c.keywords.join(', '), '예: 꺾이지 않는 의지, 왕좌와 왕관의 주인', (value) => {
+    c.keywords = value.split(',').map((k) => k.trim()).filter(Boolean);
+    saveLater(key);
+  });
+
+  box.append(
+    head,
+    top,
+    nsInput(c, 'name', key, '이름', '예: Arkose', 30),
+    nsInput(c, 'title', key, '한 줄 소개', '예: 무대 위의 폭군', 40),
+    nsInput(c, 'info', key, '기본 정보', '예: M / 211cm / 늑대', 40),
+    nsArea(c, 'quote', key, '대사', '캐릭터를 잘 보여 주는 대사 한마디', 2),
+    nsArea(c, 'desc', key, '설정', '간단한 설정을 적어요', 4),
+    field('키워드 (쉼표 , 로 나눠 적어요)', keywords),
+  );
+  return box;
+}
+
+/* 2) 서사 타임라인 */
+
+function renderNsTimeline() {
+  const box = $('ns-timeline');
+  const list = state.nsTimeline;
+  $('ns-timeline-sec').hidden = !editing && list.length === 0;
+
+  if (editing) {
+    const key = 'nsTimeline';
+    const editors = list.map((t, index) => {
+      const card = el('div', 'ns-edit');
+      const head = el('div', 'ns-edit-head');
+      head.append(el('span', 'ns-edit-title', `#${index + 1}`), nsItemTools(list, t, key));
+      card.append(
+        head,
+        nsInput(t, 'label', key, '띠 문구 (작은 이름표)', '예: 1막, 지천의 좌 아르카디아', 60),
+        nsInput(t, 'title', key, '제목', '예: 정체된 삶', 60),
+        nsArea(t, 'body', key, '내용', '이 시기에 있었던 일을 적어요', 5),
+      );
+      return card;
+    });
+    const wrap = el('div', 'ns-edit-list');
+    wrap.append(...editors);
+    box.replaceChildren(wrap, nsAddButton('+ 타임라인 추가', 'ns-timeline', () => {
+      list.push({ id: uid(), label: '', title: '', body: '' });
+      saveNow(key);
+    }));
+    return;
+  }
+
+  const ol = el('ol', 'box ns-timeline');
+  list.forEach((t) => {
+    if (!t.label.trim() && !t.title.trim() && !t.body.trim()) return;
+    const li = el('li', 'ns-tl');
+    if (t.label.trim()) li.append(el('span', 'ns-tl-label', t.label));
+    if (t.title.trim()) li.append(el('h4', 'ns-tl-title', t.title));
+    if (t.body.trim()) li.append(el('p', 'ns-tl-body', t.body.trim()));
+    ol.append(li);
+  });
+  box.replaceChildren(ol);
+}
+
+/* 3) 소중한 물건 */
+
+function renderNsItems() {
+  const box = $('ns-items');
+  const list = state.nsItems;
+  $('ns-items-sec').hidden = !editing && list.length === 0;
+
+  if (editing) {
+    const key = 'nsItems';
+    const editors = list.map((item, index) => {
+      const card = el('div', 'ns-edit');
+      const head = el('div', 'ns-edit-head');
+      head.append(el('span', 'ns-edit-title', `물건 ${index + 1}`), nsItemTools(list, item, key));
+
+      const top = el('div', 'ns-edit-photo');
+      top.append(nsPhotoPreview(item.photo, 'is-small is-item'), nsPhotoTools(item, key, 1200));
+
+      const owner = el('select', 'edit-input');
+      [['', '정하지 않음'], ['0', nsName(0)], ['1', nsName(1)]].forEach(([value, text]) => {
+        const option = el('option', '', text);
+        option.value = value;
+        owner.append(option);
+      });
+      owner.value = item.owner === null ? '' : String(item.owner);
+      owner.addEventListener('change', () => {
+        item.owner = owner.value === '' ? null : Number(owner.value);
+        saveNow(key);
+      });
+
+      card.append(
+        head,
+        top,
+        nsInput(item, 'name', key, '이름', '예: 낡은 챔피언 벨트', 40),
+        field('누구의 물건?', owner),
+        nsArea(item, 'desc', key, '설명', '어떤 물건인지, 왜 소중한지', 3),
+      );
+      return card;
+    });
+    const wrap = el('div', 'ns-edit-list');
+    wrap.append(...editors);
+    box.replaceChildren(wrap, nsAddButton('+ 물건 추가', 'ns-items', () => {
+      list.push({ id: uid(), photo: null, name: '', owner: null, desc: '' });
+      saveNow(key);
+    }));
+    return;
+  }
+
+  const grid = el('div', 'ns-items');
+  list.forEach((item) => {
+    const card = el('article', `ns-item${item.owner === null ? '' : ` ns-c${item.owner}`}`);
+    const name = item.name.trim() || '소중한 물건';
+    if (item.photo) card.append(nsZoomPic(item.photo, name, 'ns-item-pic'));
+    const head = el('div', 'ns-item-head');
+    if (item.owner !== null) head.append(el('span', 'ns-owner', nsName(item.owner)));
+    head.append(el('h4', 'ns-item-name', name));
+    card.append(head);
+    if (item.desc.trim()) card.append(el('p', 'ns-item-desc', item.desc.trim()));
+    grid.append(card);
+  });
+  box.replaceChildren(grid);
+}
+
+/* 4) 대화 (프로필 사진 + 말풍선) */
+
+function renderNsTalk() {
+  const box = $('ns-talk');
+  const list = state.nsTalk;
+  $('ns-talk-sec').hidden = !editing && list.length === 0;
+
+  if (editing) {
+    const key = 'nsTalk';
+    const editors = list.map((line) => {
+      const card = el('div', `ns-edit ns-talk-edit${line.who === 'note' ? '' : ` ns-c${line.who}`}`);
+      const who = el('select', 'edit-input ns-who');
+      who.setAttribute('aria-label', '누가 말해요?');
+      [['0', nsName(0)], ['1', nsName(1)], ['note', '지문 (가운데 작은 글)']].forEach(([value, text]) => {
+        const option = el('option', '', text);
+        option.value = value;
+        who.append(option);
+      });
+      who.value = String(line.who);
+      who.addEventListener('change', () => {
+        line.who = who.value === 'note' ? 'note' : Number(who.value);
+        saveNow(key);
+        renderNostalgia();
+      });
+
+      const head = el('div', 'ns-edit-head');
+      head.append(who, nsItemTools(list, line, key));
+      const text = textArea(line.text, line.who === 'note' ? '예: 잠시 정적이 흘렀다.' : '대사', (value) => {
+        line.text = value;
+        saveLater(key);
+      }, Math.max(2, line.text.split('\n').length + 1));
+      text.setAttribute('aria-label', '대사');
+      card.append(head, text);
+      return card;
+    });
+    const wrap = el('div', 'ns-edit-list');
+    wrap.append(...editors);
+    box.replaceChildren(wrap, nsAddButton('+ 대사 추가', 'ns-talk', () => {
+      // 마지막에 말한 사람과 번갈아 가며
+      const last = [...list].reverse().find((l) => l.who !== 'note');
+      list.push({ id: uid(), who: last && last.who === 0 ? 1 : 0, text: '' });
+      saveNow(key);
+    }));
+    return;
+  }
+
+  const talk = el('div', 'box ns-talk');
+  list.forEach((line) => {
+    const text = line.text.trim();
+    if (!text) return;
+    if (line.who === 'note') {
+      talk.append(el('p', 'ns-note', text));
+      return;
+    }
+    const i = line.who;
+    const row = el('div', `ns-line ns-c${i}${i === 1 ? ' is-right' : ''}`);
+    const avatar = el('div', 'ns-avatar');
+    const c = state.nsChars[i];
+    if (c.photo) avatar.append(nsImage(c.photo, ''));
+    else avatar.append(el('span', 'ns-avatar-letter', nsName(i).slice(0, 1)));
+    const body = el('div', 'ns-line-body');
+    body.append(el('span', 'ns-speaker', nsName(i)), el('p', 'ns-say', text));
+    row.append(avatar, body);
+    talk.append(row);
+  });
+  box.replaceChildren(talk);
+}
 
 
 /* ---------- 11. 게시판 (카테고리별 글) ---------- */
@@ -3392,6 +3800,7 @@ function renderAll() {
   renderRows('now-rows', 'now', 'list');
   renderRows('profile-rows', 'profileRows', 'table');
   renderFreeText('profile-intro', 'profileIntro', '나를 소개하는 글');
+  renderNostalgia();
   renderDiary();
   renderGallery();
   renderMyBanner();
@@ -3443,6 +3852,7 @@ async function init() {
   if (typeof state.clicker.image !== 'string') state.clicker.image = null;
   if (typeof state.intro.image !== 'string') state.intro.image = null;
   if (typeof state.intro.text !== 'string') state.intro.text = DEFAULTS.intro.text;
+  normalizeNostalgia();
   state.guestbook = [];
 
   // 주소 뒤에 # 없이 들어왔으면 인트로부터 (이미지가 없으면 바로 홈)
