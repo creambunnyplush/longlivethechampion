@@ -1238,12 +1238,22 @@ body.editing .bubble::after { display: none; }
   color: var(--muted);
 }
 
+/* [왼쪽 묶음] ▶ [오른쪽 묶음]: 양쪽 칸 너비가 같아서 ▶가 정확히 가운데 와요 */
 .bgm-controls {
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 4px;
 }
+
+.bgm-ctrl-side {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bgm-ctrl-side.is-left { justify-content: flex-end; }
+.bgm-ctrl-side.is-right { justify-content: flex-start; }
 
 .bgm-ctrl {
   padding: 2px 2px;
@@ -1781,7 +1791,40 @@ body.editing .clicker-tip.owner-only { display: block; }
 .login-inner .sec-title { margin-bottom: 4px; }
 .login-inner .form-actions { margin-top: 4px; }
 
-/* 주인장에게만 보이는 버튼들 */
+/* 로그인한 주인장에게만 보이는 글쓰기 버튼 줄 (새 일기, 사진 올리기) */
+.writer-only { display: none; }
+
+body.owner .writer-only {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 주인장에게 잠깐 보이는 알림 쪽지 (화면 아래 가운데) */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 20;
+  max-width: calc(100vw - 40px);
+  margin: 0;
+  padding: 6px 14px;
+  translate: -50% 0;
+  font-size: 12px;
+  text-align: center;
+  color: var(--purple-deep);
+  background: var(--purple-soft);
+  box-shadow:
+    0 -2px 0 0 var(--purple), 0 2px 0 0 var(--purple),
+    -2px 0 0 0 var(--purple), 2px 0 0 0 var(--purple),
+    4px 4px 0 0 var(--purple-line), 2px 6px 0 0 var(--purple-line), 6px 2px 0 0 var(--purple-line);
+  pointer-events: none;
+}
+
+.toast[hidden] { display: none; }
+
+/* 꾸미기 모드에서만 보이는 버튼들 */
 .owner-only { display: none; }
 
 body.editing .owner-only {

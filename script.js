@@ -58,7 +58,10 @@ const DEFAULTS = {
 
 const state = {};          // 지금 화면에 보이는 모든 내용
 let editing = false;       // 편집 모드인지
+let owner = false;         // 주인장으로 로그인했는지 (로그인만 하면 글쓰기·수정·삭제 버튼이 보여요)
 let diaryEditId = null;    // 다이어리: null = 닫힘, 'new' = 새 글, 그 밖 = 고치는 글 id
+let diaryForm = null;      // 쓰던 일기 칸 (화면을 다시 그려도 쓰던 내용이 지워지지 않게 그대로 둬요)
+let postForm = null;       // 쓰던 게시판 글 칸 (위와 같아요)
 let boardFilter = 'all';   // 게시판: 지금 고른 카테고리
 let boardView = { mode: 'list' };  // 게시판: list(목록) / read(글 보기) / write(글쓰기)
 let catManagerOpen = false;
@@ -462,12 +465,29 @@ function richToolbar(area) {
 const saveTimers = {};
 let savesInFlight = 0;  // 지금 인터넷으로 보내는 중인 저장 개수
 
+// 주인장에게 보여 주는 짧은 알림: 꾸미기 중이면 위쪽 띠에, 아니면 화면 아래 작은 쪽지로
+let toastTimer = null;
+
+function ownerMessage(text, { stay = false } = {}) {
+  if (editing) {
+    $('save-status').textContent = text;
+    return;
+  }
+  const toast = $('toast');
+  clearTimeout(toastTimer);
+  toast.textContent = text;
+  toast.hidden = !text;
+  if (text && !stay) toastTimer = setTimeout(() => { toast.hidden = true; }, 2200);
+}
+
 function showSaveStatus(ok) {
-  if (!editing) return;
-  $('save-status').textContent =
+  if (!owner) return;
+  ownerMessage(
     ok === null ? '저장 중…'
       : ok ? '저장했어요 ✓'
-        : '저장하지 못했어요 ✕ 인터넷 연결을 확인하고 다시 고쳐 주세요.';
+        : '저장하지 못했어요 ✕ 인터넷 연결을 확인하고 다시 해 주세요.',
+    { stay: ok !== true },
+  );
 }
 
 async function saveNow(key) {
@@ -489,7 +509,7 @@ function saveLater(key) {
 }
 
 function flushSaves() {
-  Object.keys(saveTimers).forEach((key) => saveNow(key));
+  return Promise.all(Object.keys(saveTimers).map((key) => saveNow(key)));
 }
 
 window.addEventListener('pagehide', flushSaves);
@@ -543,58 +563,86 @@ tabs.forEach((tab) => {
 });
 
 
-/* ---------- 4. 편집 모드 켜고 끄기 ---------- */
+/* ---------- 4. 주인장 로그인 · 꾸미기 모드 ----------
+   로그인만 하면: 새 일기·글쓰기·사진 올리기 버튼, 글마다 수정·삭제 버튼이 보여요 (네이버 블로그처럼).
+   "✎ 꾸미기"를 누르면: 이름·소개글·프로필 항목·BGM·디데이 같은 홈페이지 꾸밈을 고칠 수 있어요.
+   로그인 안 한 손님에게는 이런 버튼이 하나도 안 보여요. */
 
-let leaveArmed = false;
+let loadFailed = false;  // 처음에 저장소에서 못 불러왔으면 쓰기를 막아요 (빈 내용으로 덮어쓰지 않게)
 
-function setEditing(on) {
-  // 쓰던 글이 있으면 한 번은 멈추고 알려 줘요. 한 번 더 누르면 그냥 끝내요.
-  const hasDraft = diaryEditId !== null || boardView.mode === 'write';
-  if (!on && hasDraft && !leaveArmed) {
-    leaveArmed = true;
-    $('save-status').textContent = '쓰던 글이 아직 저장되지 않았어요. 한 번 더 누르면 저장하지 않고 끝내요.';
-    setTimeout(() => { leaveArmed = false; }, 4000);
-    return;
-  }
-  leaveArmed = false;
+// 글을 쓰고 고칠 수 있는지 (주인장으로 로그인했고, 내용도 잘 불러왔을 때)
+function canWrite() {
+  return owner && !loadFailed;
+}
 
-  if (!on) {
-    flushSaves();
-    diaryEditId = null;
-    if (boardView.mode === 'write') boardView = { mode: 'list' };
-    catManagerOpen = false;
-  }
+function updateOwnerUI() {
+  document.body.classList.toggle('owner', owner);
+  $('edit-toggle').textContent = !owner ? '✎ 주인장 로그인' : editing ? '✎ 꾸미기 끝내기' : '✎ 꾸미기';
+  $('owner-links').hidden = !owner;
+}
 
-  editing = on;
-  document.body.classList.toggle('editing', on);
-  $('edit-bar').hidden = !on;
-  $('edit-toggle').textContent = on ? '✎ 편집 중' : '✎ 주인장 편집';
-  $('save-status').textContent = '';
+function setOwner(on) {
+  owner = on;
+  updateOwnerUI();
   renderAll();
 }
 
-let loadFailed = false;  // 처음에 저장소에서 못 불러왔으면 편집을 막아요 (빈 내용으로 덮어쓰지 않게)
+function setEditing(on) {
+  if (!on) flushSaves();
+  editing = on;
+  document.body.classList.toggle('editing', on);
+  $('edit-bar').hidden = !on;
+  $('save-status').textContent = '';
+  if (on) ownerMessage('');
+  updateOwnerUI();
+  renderAll();
+}
 
 $('edit-toggle').addEventListener('click', async () => {
-  if (editing) {
-    setEditing(false);
-    return;
-  }
   if (loadFailed) {
-    showNotice('인터넷 저장소에 연결되지 않아서 지금은 편집할 수 없어요. 새로고침해 주세요.');
+    showNotice('인터넷 저장소에 연결되지 않아서 지금은 고칠 수 없어요. 새로고침해 주세요.');
     return;
   }
-  if (await Store.isOwner()) setEditing(true);
-  else openLogin();
+  if (!owner) {
+    if (await Store.isOwner()) setOwner(true);  // 이미 로그인돼 있던 경우
+    else openLogin();
+    return;
+  }
+  setEditing(!editing);
 });
 
 $('edit-done').addEventListener('click', () => setEditing(false));
 
-// 로그아웃: 편집을 끝내고 로그인도 풀어요
-$('logout').addEventListener('click', async () => {
-  setEditing(false);
-  if (!editing) await Store.signOut();  // 쓰던 글이 있어서 편집이 안 끝났으면 로그아웃도 안 해요
-});
+// 로그아웃: 쓰던 글이 있으면 한 번은 멈추고 알려 줘요. 한 번 더 누르면 그냥 나가요.
+let logoutArmed = false;
+
+async function logout() {
+  const hasDraft = diaryEditId !== null || boardView.mode === 'write';
+  if (hasDraft && !logoutArmed) {
+    logoutArmed = true;
+    ownerMessage('쓰던 글이 아직 올라가지 않았어요. 한 번 더 누르면 올리지 않고 로그아웃해요.', { stay: true });
+    setTimeout(() => { logoutArmed = false; }, 4000);
+    return;
+  }
+  logoutArmed = false;
+
+  await flushSaves();
+  // 이미 보내는 중인 저장이 끝날 때까지 잠깐 기다려요 (최대 5초)
+  for (let i = 0; i < 50 && savesInFlight > 0; i += 1) await new Promise((r) => setTimeout(r, 100));
+
+  diaryEditId = null;
+  if (boardView.mode === 'write') boardView = { mode: 'list' };
+  catManagerOpen = false;
+  editing = false;
+  document.body.classList.remove('editing');
+  $('edit-bar').hidden = true;
+  await Store.signOut();
+  setOwner(false);
+  ownerMessage('');
+}
+
+$('logout').addEventListener('click', logout);
+$('foot-logout').addEventListener('click', logout);
 
 // 주인장 로그인 창
 const loginDialog = $('login');
@@ -622,7 +670,8 @@ $('login-form').addEventListener('submit', async (event) => {
   }
   form.reset();
   loginDialog.close();
-  setEditing(true);
+  setOwner(true);
+  ownerMessage('주인장으로 로그인했어요 ♥ 이제 글쓰기 버튼이 보여요');
 });
 
 // 화면 맨 위 알림 띠 (연결 문제 같은 것)
@@ -921,7 +970,7 @@ async function renderGallery() {
 
   box.replaceChildren(...cards);
   if (photos.length === 0) {
-    box.append(el('p', 'empty', editing ? '"+ 사진 올리기"를 눌러 첫 사진을 올려 보세요.' : '아직 사진이 없어요.'));
+    box.append(el('p', 'empty', canWrite() ? '"+ 사진 올리기"를 눌러 첫 사진을 올려 보세요.' : '아직 사진이 없어요.'));
   }
   renderRecentPhotos();
 }
@@ -1037,7 +1086,13 @@ lightbox.addEventListener('click', (event) => {
 function renderDiary() {
   const editorBox = $('diary-editor');
   editorBox.replaceChildren();
-  if (editing && diaryEditId) editorBox.append(makeDiaryForm());
+  if (canWrite() && diaryEditId) {
+    // 같은 글을 쓰는 중이면 쓰던 칸을 그대로 다시 붙여요 (꾸미기를 켜고 꺼도 내용이 안 날아가요)
+    if (!diaryForm || diaryForm.dataset.for !== String(diaryEditId)) diaryForm = makeDiaryForm();
+    editorBox.append(diaryForm);
+  } else {
+    diaryForm = null;
+  }
 
   const entries = [...state.diary].sort((a, b) =>
     b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -1057,7 +1112,7 @@ function renderDiary() {
     if (entry.meta) body.append(el('p', 'diary-meta', entry.meta));
     body.append(RichText.render(entry.body));
 
-    if (editing) {
+    if (canWrite()) {
       const tools = el('div', 'item-tools');
       tools.append(
         button('수정', 'mini-btn', () => {
@@ -1085,6 +1140,7 @@ function renderDiary() {
 function makeDiaryForm() {
   const existing = state.diary.find((d) => d.id === diaryEditId);
   const form = el('form', 'post-form');
+  form.dataset.for = String(diaryEditId);
 
   const date = el('input', 'edit-input');
   date.type = 'date';
@@ -1148,11 +1204,21 @@ function renderBoard() {
 
   const manager = $('board-cat-manager');
   manager.replaceChildren();
-  if (editing && catManagerOpen) manager.append(makeCatManager());
+  if (canWrite() && catManagerOpen) manager.append(makeCatManager());
 
   const view = $('board-view');
+  if (boardView.mode === 'write' && canWrite()) {
+    // 같은 글을 쓰는 중이면 쓰던 칸을 그대로 다시 붙여요
+    const key = String(boardView.id ?? 'new');
+    if (!postForm || postForm.dataset.for !== key) {
+      postForm = makePostForm(boardView.id);
+      postForm.dataset.for = key;
+    }
+    view.replaceChildren(postForm);
+    return;
+  }
+  postForm = null;
   if (boardView.mode === 'read') view.replaceChildren(makePostView(boardView.id));
-  else if (boardView.mode === 'write' && editing) view.replaceChildren(makePostForm(boardView.id));
   else view.replaceChildren(makePostList());
 }
 
@@ -1180,7 +1246,7 @@ function renderCatChips() {
   const uncategorized = posts.filter((p) => !catExists(p.catId)).length;
   if (uncategorized) bar.append(chip('none', '분류 없음', uncategorized));
 
-  if (editing) {
+  if (canWrite()) {
     bar.append(button(catManagerOpen ? '카테고리 관리 닫기' : '⚙ 카테고리 관리', 'mini-btn', () => {
       catManagerOpen = !catManagerOpen;
       renderBoard();
@@ -1252,7 +1318,7 @@ function filteredPosts() {
 function makePostList() {
   const wrap = el('div');
 
-  if (editing) {
+  if (canWrite()) {
     const top = el('div', 'board-top');
     top.append(button('+ 글쓰기', 'btn', () => {
       boardView = { mode: 'write', id: null };
@@ -1308,7 +1374,7 @@ function makePostView(id) {
     renderBoard();
   }));
 
-  if (editing) {
+  if (canWrite()) {
     actions.append(
       button('수정', 'mini-btn', () => {
         boardView = { mode: 'write', id: post.id };
@@ -1441,13 +1507,13 @@ function renderGuestbook() {
     const head = el('div', 'gb-head');
     const info = el('span', '', entry.createdAt ? formatDateTime(entry.createdAt) : entry.date || '');
 
-    if (editing) {
+    if (canWrite()) {
       info.append(confirmButton('삭제', 'gb-del', '정말 삭제?', async () => {
         if (await Store.removeGuestbook(entry.id)) {
           state.guestbook = state.guestbook.filter((e) => e.id !== entry.id);
           renderGuestbook();
         } else {
-          $('save-status').textContent = '방명록 글을 지우지 못했어요 ✕';
+          ownerMessage('방명록 글을 지우지 못했어요 ✕', { stay: true });
         }
       }));
     }
@@ -2483,6 +2549,17 @@ async function init() {
   // 주소 끝에 #board 처럼 붙어 있으면 그 페이지부터 열어요
   const startPage = location.hash.slice(1);
   if (startPage && document.getElementById(`page-${startPage}`)) showPage(startPage);
+
+  // 전에 로그인해 둔 주인장이면 처음부터 글쓰기 버튼을 보여 줘요
+  // (손님은 로그인 기록이 없어서 인터넷에 묻지 않고 바로 넘어가요)
+  if (!loadFailed) {
+    try {
+      owner = await Store.isOwner();
+    } catch {
+      owner = false;
+    }
+  }
+  updateOwnerUI();
 
   renderAll();
   countVisit();

@@ -18,15 +18,16 @@
 <!--
   이 파일은 홈페이지의 "뼈대"예요.
   글·사진·게시판 내용은 여기에 적지 않아요.
-  왼쪽 칸 맨 아래 "✎ 주인장 편집"을 누르면 화면에서 바로 쓰고 고칠 수 있어요.
+  왼쪽 칸 맨 아래 "✎ 주인장 로그인"으로 로그인하면 글쓰기·사진 올리기 버튼이 생겨요.
+  로그인한 뒤 "✎ 꾸미기"를 누르면 이름·소개글·BGM·디데이 같은 꾸밈을 화면에서 바로 고칠 수 있어요.
 -->
 
-<!-- 편집 모드일 때만 위에 나타나는 안내 띠 -->
+<!-- 꾸미기 모드일 때만 위에 나타나는 안내 띠 -->
 <div class="edit-bar" id="edit-bar" hidden>
-  <span>✎ 편집 모드예요. 바꾼 내용은 바로 저장돼요.</span>
+  <span>✎ 꾸미기 모드예요. 바꾼 내용은 바로 저장돼요.</span>
   <span class="save-status" id="save-status" aria-live="polite"></span>
   <button class="link-btn" id="logout" type="button">로그아웃</button>
-  <button class="btn" id="edit-done" type="button">편집 끝내기</button>
+  <button class="btn" id="edit-done" type="button">꾸미기 끝내기</button>
 </div>
 
 <!-- 연결 문제 같은 걸 알려 주는 띠 (평소엔 숨어 있어요) -->
@@ -76,7 +77,7 @@
           <div class="side-box-body" id="now-rows"></div>
         </section>
 
-        <p class="side-foot">© 2026 longlivethechampion<br><button class="link-btn" type="button" id="edit-toggle">✎ 주인장 편집</button></p>
+        <p class="side-foot">© 2026 longlivethechampion<br><button class="link-btn" type="button" id="edit-toggle">✎ 주인장 로그인</button><span id="owner-links" hidden> · <button class="link-btn" type="button" id="foot-logout">로그아웃</button></span></p>
       </aside>
 
       <!-- 다이어리 고리 (꾸미기) -->
@@ -127,7 +128,7 @@
         <!-- 다이어리 -->
         <section class="page" id="page-diary">
           <h2 class="sec-title">DIARY</h2>
-          <div class="owner-only toolbar">
+          <div class="writer-only toolbar">
             <button class="btn" type="button" id="diary-new">+ 새 일기</button>
           </div>
           <div id="diary-editor"></div>
@@ -138,7 +139,7 @@
         <section class="page" id="page-photos">
           <h2 class="sec-title">ALBUM</h2>
           <p class="hint">사진을 누르면 원본 크기로 볼 수 있어요.</p>
-          <div class="owner-only toolbar">
+          <div class="writer-only toolbar">
             <button class="btn" type="button" id="photo-add">+ 사진 올리기</button>
             <span class="toolbar-note" id="photo-status">여러 장을 한 번에 골라도 돼요.</span>
             <input type="file" id="photo-input" accept="image/*" multiple hidden>
@@ -215,13 +216,18 @@
         <div class="bgm-info">
           <div class="bgm-progress" id="bgm-progress" role="slider" tabindex="0" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="bgm-bar"></i></div>
           <div class="bgm-times"><span id="bgm-cur">00:00</span><span id="bgm-dur">00:00</span></div>
+          <!-- 재생 버튼이 정확히 가운데 오도록 왼쪽·오른쪽 버튼을 따로 묶었어요 -->
           <div class="bgm-controls">
-            <button class="bgm-ctrl" type="button" id="bgm-shuffle" aria-pressed="false" aria-label="섞어 듣기" title="섞어 듣기">⤨</button>
-            <button class="bgm-ctrl" type="button" id="bgm-prev" aria-label="이전 곡" title="이전 곡">◁◁</button>
+            <span class="bgm-ctrl-side is-left">
+              <button class="bgm-ctrl" type="button" id="bgm-shuffle" aria-pressed="false" aria-label="섞어 듣기" title="섞어 듣기">⤨</button>
+              <button class="bgm-ctrl" type="button" id="bgm-prev" aria-label="이전 곡" title="이전 곡">◁◁</button>
+            </span>
             <button class="bgm-ctrl play" type="button" id="bgm-play" aria-label="재생">▶</button>
-            <button class="bgm-ctrl" type="button" id="bgm-next" aria-label="다음 곡" title="다음 곡">▷▷</button>
-            <button class="bgm-ctrl" type="button" id="bgm-repeat" aria-pressed="false" aria-label="한 곡 반복" title="한 곡 반복">↻</button>
-            <button class="bgm-ctrl" type="button" id="bgm-mute" aria-pressed="false" aria-label="소리 끄기" title="소리 끄기">♪</button>
+            <span class="bgm-ctrl-side is-right">
+              <button class="bgm-ctrl" type="button" id="bgm-next" aria-label="다음 곡" title="다음 곡">▷▷</button>
+              <button class="bgm-ctrl" type="button" id="bgm-repeat" aria-pressed="false" aria-label="한 곡 반복" title="한 곡 반복">↻</button>
+              <button class="bgm-ctrl" type="button" id="bgm-mute" aria-pressed="false" aria-label="소리 끄기" title="소리 끄기">♪</button>
+            </span>
           </div>
           <p class="bgm-note" id="bgm-note" aria-live="polite"></p>
         </div>
@@ -286,6 +292,9 @@
     <button class="btn lightbox-close" id="lightbox-close" type="button">닫기</button>
   </div>
 </dialog>
+
+<!-- 주인장에게만 잠깐 보이는 알림 쪽지 (저장했어요 같은 것) -->
+<p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
 
 <!-- 주인장 로그인 창 (평소엔 숨어 있어요) -->
 <dialog class="login" id="login" aria-labelledby="login-title">
