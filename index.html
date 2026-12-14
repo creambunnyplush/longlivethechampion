@@ -190,42 +190,90 @@
     </div>
   </div>
 
-  <!-- ===================== 미니 BGM 창 ===================== -->
-  <aside class="bgm-window" aria-label="배경음악">
-    <div class="window-bar">
-      <!-- 픽셀 하트 버튼 (꾸미기) -->
-      <i class="win-btn heart" aria-hidden="true"><svg viewBox="0 0 7 6"><path d="M1 0h2v1H1zM4 0h2v1H4zM0 1h7v2H0zM1 3h5v1H1zM2 4h3v1H2zM3 5h1v1H3z"/></svg></i>
-      <span class="bgm-label">♪ MINI BGM</span>
-    </div>
-    <div class="bgm-body">
-      <div class="bgm-cover-wrap">
-        <div class="bgm-cover" id="bgm-cover"></div>
-        <div class="owner-only photo-tools">
-          <button class="mini-btn" type="button" id="bgm-cover-btn">표지 바꾸기</button>
-          <button class="mini-btn danger" type="button" id="bgm-cover-remove">지우기</button>
-          <input type="file" id="bgm-cover-input" accept="image/*" hidden>
-        </div>
-      </div>
+  <!-- ===================== 오른쪽 작은 창들: BGM · 디데이 · 클리커 ===================== -->
+  <div class="side-stack">
 
-      <div class="bgm-info">
-        <p class="bgm-song" id="bgm-song"></p>
-        <p class="bgm-artist" id="bgm-artist"></p>
-        <div class="bgm-progress"><i id="bgm-bar"></i></div>
-        <div class="bgm-times"><span id="bgm-cur">00:00</span><span id="bgm-dur">00:00</span></div>
-        <div class="bgm-controls">
-          <button class="bgm-ctrl" type="button" id="bgm-repeat" aria-pressed="true" aria-label="반복 재생">↻</button>
-          <button class="bgm-ctrl" type="button" id="bgm-prev" aria-label="처음으로">◁◁</button>
-          <button class="bgm-ctrl play" type="button" id="bgm-play" aria-label="재생">▶</button>
-          <button class="bgm-ctrl" type="button" id="bgm-next" aria-label="10초 앞으로">▷▷</button>
-          <button class="bgm-ctrl" type="button" id="bgm-mute" aria-pressed="false" aria-label="소리 끄기">♪</button>
-        </div>
-        <p class="bgm-note" id="bgm-note" aria-live="polite"></p>
+    <!-- 미니 BGM: 유튜브 링크로 만드는 플레이리스트 -->
+    <aside class="mini-window bgm-window" aria-label="배경음악">
+      <div class="window-bar">
+        <!-- 픽셀 하트 버튼 (꾸미기) -->
+        <i class="win-btn heart" aria-hidden="true"><svg viewBox="0 0 7 6"><path d="M1 0h2v1H1zM4 0h2v1H4zM0 1h7v2H0zM1 3h5v1H1zM2 4h3v1H2zM3 5h1v1H3z"/></svg></i>
+        <span class="bgm-label">♪ MINI BGM</span>
       </div>
-      <!-- 배경음악 파일: music 폴더에 내가 가진 음악 파일을 넣고
-           아래 줄을 <audio id="bgm" src="music/파일이름.mp3" loop></audio> 로 바꿔요 -->
-      <audio id="bgm" loop></audio>
-    </div>
-  </aside>
+      <div class="mini-body bgm-body">
+        <!-- 유튜브 화면 (곡이 없으면 ♪ 만 보여요) -->
+        <div class="bgm-screen">
+          <div id="bgm-player"></div>
+          <span class="bgm-screen-empty" id="bgm-screen-empty">♪</span>
+        </div>
+
+        <div class="bgm-info">
+          <p class="bgm-song" id="bgm-song"></p>
+          <p class="bgm-artist" id="bgm-artist"></p>
+          <div class="bgm-progress" id="bgm-progress" role="slider" tabindex="0" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="bgm-bar"></i></div>
+          <div class="bgm-times"><span id="bgm-cur">00:00</span><span id="bgm-dur">00:00</span></div>
+          <div class="bgm-controls">
+            <button class="bgm-ctrl" type="button" id="bgm-shuffle" aria-pressed="false" aria-label="섞어 듣기" title="섞어 듣기">⤨</button>
+            <button class="bgm-ctrl" type="button" id="bgm-prev" aria-label="이전 곡" title="이전 곡">◁◁</button>
+            <button class="bgm-ctrl play" type="button" id="bgm-play" aria-label="재생">▶</button>
+            <button class="bgm-ctrl" type="button" id="bgm-next" aria-label="다음 곡" title="다음 곡">▷▷</button>
+            <button class="bgm-ctrl" type="button" id="bgm-repeat" aria-pressed="false" aria-label="한 곡 반복" title="한 곡 반복">↻</button>
+            <button class="bgm-ctrl" type="button" id="bgm-mute" aria-pressed="false" aria-label="소리 끄기" title="소리 끄기">♪</button>
+          </div>
+          <p class="bgm-note" id="bgm-note" aria-live="polite"></p>
+        </div>
+
+        <div class="bgm-playlist">
+          <p class="bgm-list-title">PLAYLIST <span id="bgm-count"></span></p>
+          <ol class="bgm-list" id="bgm-list"></ol>
+          <form class="owner-only bgm-add" id="bgm-add">
+            <input class="edit-input" id="bgm-link" type="text" inputmode="url" autocomplete="off" placeholder="유튜브 링크 붙여넣기" aria-label="유튜브 링크">
+            <button class="mini-btn" type="submit">추가</button>
+          </form>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 디데이: 사귄 날을 1일로 세요 -->
+    <aside class="mini-window dday-window" aria-label="디데이">
+      <div class="window-bar">
+        <i class="win-btn heart" aria-hidden="true"><svg viewBox="0 0 7 6"><path d="M1 0h2v1H1zM4 0h2v1H4zM0 1h7v2H0zM1 3h5v1H1zM2 4h3v1H2zM3 5h1v1H3z"/></svg></i>
+        <span class="bgm-label">♥ D-DAY</span>
+      </div>
+      <div class="mini-body dday-body" id="dday"></div>
+    </aside>
+
+    <!-- 말랑 클리커: 누르면 효과음과 함께 말랑하게 움직여요 -->
+    <aside class="mini-window clicker-window" aria-label="말랑 클리커">
+      <div class="window-bar">
+        <i class="win-btn heart" aria-hidden="true"><svg viewBox="0 0 7 6"><path d="M1 0h2v1H1zM4 0h2v1H4zM0 1h7v2H0zM1 3h5v1H1zM2 4h3v1H2zM3 5h1v1H3z"/></svg></i>
+        <span class="bgm-label">✦ CLICK ME</span>
+      </div>
+      <div class="mini-body clicker-body">
+        <button class="clicker-stage" id="clicker-stage" type="button" aria-label="꾹 눌러 보세요">
+          <span class="clicker-toy" id="clicker-toy">
+            <!-- 사진이 없을 때 보이는 기본 말랑이 (픽셀 그림) -->
+            <svg class="clicker-default" id="clicker-default" viewBox="0 0 16 13" shape-rendering="crispEdges" aria-hidden="true">
+              <path fill="#5a3dbf" d="M5 0h6v1H5zM3 1h10v1H3zM2 2h12v1H2zM1 3h14v2H1zM0 5h16v6H0zM1 11h14v1H1zM2 12h12v1H2z"/>
+              <path fill="#d9ccff" d="M5 1h6v1H5zM3 2h10v1H3zM2 3h12v2H2zM1 5h14v6H1zM2 11h12v1H2z"/>
+              <path fill="#b49cf5" d="M1 10h14v1H1zM2 11h12v1H2z"/>
+              <path fill="#fff" d="M5 2h2v1H5zM3 3h1v2H3z"/>
+              <path fill="#2d3b4a" d="M5 6h1v2H5zM10 6h1v2H10zM7 8h2v1H7z"/>
+              <path fill="#ff9ecb" d="M3 8h2v1H3zM11 8h2v1H11z"/>
+            </svg>
+          </span>
+        </button>
+        <p class="clicker-count" id="clicker-count" aria-live="polite"></p>
+        <div class="clicker-sounds" id="clicker-sounds" role="group" aria-label="효과음 고르기"></div>
+        <div class="owner-only photo-tools">
+          <button class="mini-btn" type="button" id="clicker-photo-btn">사진 바꾸기</button>
+          <button class="mini-btn danger" type="button" id="clicker-photo-remove">기본 말랑이로</button>
+          <input type="file" id="clicker-photo-input" accept="image/*" hidden>
+        </div>
+        <p class="clicker-tip owner-only">배경이 투명한 PNG를 올리면 제일 귀여워요. 고른 효과음은 손님에게 처음 들리는 소리가 돼요.</p>
+      </div>
+    </aside>
+  </div>
 </div>
 
 <!-- 사진 크게 보기 창 (평소엔 숨어 있어요) -->

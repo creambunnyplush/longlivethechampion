@@ -51,7 +51,9 @@ const DEFAULTS = {
       },
     ],
   },
-  bgm: { title: '', artist: '', cover: null },
+  bgm: { tracks: [] },                     // 유튜브 플레이리스트 [{ id, videoId, title, artist }]
+  dday: { title: '', date: '' },           // date: 'YYYY-MM-DD' (사귄 날)
+  clicker: { image: null, sound: 'squishy' },
 };
 // (방명록은 따로 된 표에 저장돼서 여기 없어요)
 
@@ -767,7 +769,8 @@ const MAX_PHOTO_MB = 50;  // 사진 한 장 최대 크기
 // 어느 브라우저에서나 보이는 사진 형식. 이 밖의 형식(HEIC 등)은 크기는 그대로 두고 JPG로 바꿔서 올려요.
 const WEB_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif', 'image/bmp'];
 
-async function shrinkImage(file, maxSize = 1600, quality = 0.85) {
+// keepAlpha: 투명한 배경을 살려요 (클리커 그림처럼 배경 없는 PNG용)
+async function shrinkImage(file, maxSize = 1600, quality = 0.85, keepAlpha = false) {
   if (!file.type.startsWith('image/')) throw new Error('사진 파일이 아니에요');
 
   // 움직이는 GIF는 줄이면 멈춰 버려서 그대로 올려요
@@ -783,12 +786,16 @@ async function shrinkImage(file, maxSize = 1600, quality = 0.85) {
   canvas.height = Math.round(bitmap.height * scale);
 
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#fff';  // 투명한 부분은 흰색으로
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (!keepAlpha) {
+    ctx.fillStyle = '#fff';  // 투명한 부분은 흰색으로
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close?.();
 
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+  // 투명을 살릴 땐 WebP (안 되는 브라우저는 저절로 PNG가 돼요)
+  const type = keepAlpha ? 'image/webp' : 'image/jpeg';
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
   if (!blob) throw new Error('사진을 바꾸지 못했어요');
   return blob;
 }
@@ -797,10 +804,10 @@ const PHOTO_HELP = '사진을 열지 못했어요. 아이폰의 HEIC 사진이�
 const UPLOAD_HELP = '사진을 올리지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.';
 
 // 프로필 사진·앨범 표지처럼 "줄여서 한 장" 올리는 경우
-async function uploadSmall(file, maxSize) {
+async function uploadSmall(file, maxSize, keepAlpha = false) {
   let blob;
   try {
-    blob = await shrinkImage(file, maxSize);
+    blob = await shrinkImage(file, maxSize, keepAlpha ? 0.9 : 0.85, keepAlpha);
   } catch {
     throw new Error(PHOTO_HELP);
   }
@@ -1492,13 +1499,25 @@ async function countVisit() {
 }
 
 
-/* ---------- 15. 미니 BGM 창 ----------
-   곡 제목·가수·앨범 표지는 편집 모드에서 바꿀 수 있어요.
-   음악 파일 자체는 index.html의 <audio> 줄에 연결해요. */
+/* ---------- 15. 미니 BGM (유튜브 플레이리스트) ----------
+   편집 모드에서 유튜브 링크를 붙여 넣으면 플레이리스트에 곡이 들어가요.
+   곡 제목·가수는 유튜브에서 자동으로 가져오고, 편집 모드에서 고칠 수 있어요.
+   유튜브 규칙상 플레이어를 숨기면 안 돼서, 위쪽 작은 화면에 영상이 같이 보여요.
+   플레이리스트는 끝까지 가면 처음부터 다시 돌아요. */
 
-const bgm = $('bgm');
-const bgmPlay = $('bgm-play');
 let bgmNoteTimer = null;
+let ytApi = null;          // 유튜브 플레이어 도구 불러오기
+let ytPlayer = null;       // 유튜브 플레이어
+let ytReady = false;
+let ytFirstVideo = null;   // 플레이어를 만들 때 넣은 영상
+let bgmCurrent = null;     // 지금 곡 (플레이리스트 안의 id)
+let bgmPlaying = false;
+let bgmWantPlay = false;   // 준비되는 대로 틀어 달라고 눌렀는지
+let bgmShuffle = false;
+let bgmRepeatOne = false;
+let bgmMuted = false;
+let bgmErrors = 0;         // 연달아 못 튼 곡 수 (전부 막혀 있으면 멈추려고)
+let bgmRetried = null;     // 한 번 더 시도해 본 곡
 
 function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return '00:00';
@@ -1506,138 +1525,853 @@ function formatTime(seconds) {
   return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
 }
 
-function showBgmNote(message) {
+function showBgmNote(message, ms = 3500) {
   clearTimeout(bgmNoteTimer);
   $('bgm-note').textContent = message;
-  bgmNoteTimer = setTimeout(() => { $('bgm-note').textContent = ''; }, 2500);
+  bgmNoteTimer = setTimeout(() => { $('bgm-note').textContent = ''; }, ms);
 }
 
-function hasMusic() {
-  return Boolean(bgm.getAttribute('src'));
-}
-
-async function renderBgm() {
-  // 앨범 표지
-  const cover = $('bgm-cover');
-  const url = state.bgm.cover ? await Store.photoURL(state.bgm.cover) : '';
-  cover.replaceChildren();
-  if (url) {
-    const img = el('img');
-    img.src = url;
-    img.alt = '앨범 표지';
-    cover.append(img);
-  } else {
-    cover.append(el('span', 'bgm-cover-empty', '♪'));
+// 여러 모양의 유튜브 주소에서 영상 번호(11자리)만 뽑아요
+function youtubeId(text) {
+  const raw = String(text || '').trim();
+  if (/^[\w-]{11}$/.test(raw)) return raw;
+  let url;
+  try {
+    url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+  } catch {
+    return null;
   }
-  $('bgm-cover-remove').hidden = !state.bgm.cover;
+  const host = url.hostname.replace(/^(www|m|music)\./, '');
+  let id = null;
+  if (host === 'youtu.be') {
+    id = url.pathname.split('/')[1];
+  } else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    id = url.searchParams.get('v');
+    const m = !id && url.pathname.match(/^\/(shorts|embed|live|v)\/([\w-]{11})/);
+    if (m) id = m[2];
+  }
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
 
-  // 곡 제목·가수
-  const fields = [
-    ['bgm-song', 'title', '곡 제목', '배경음악 없음'],
-    ['bgm-artist', 'artist', '가수', '-'],
-  ];
-  for (const [boxId, field, placeholder, empty] of fields) {
-    const box = $(boxId);
-    box.replaceChildren();
-    if (editing) {
-      box.append(textInput(state.bgm[field], placeholder, (value) => {
-        state.bgm[field] = value;
-        saveLater('bgm');
-      }));
-    } else {
-      box.textContent = state.bgm[field] || empty;
+// 유튜브에서 곡 제목과 채널 이름을 가져와요
+async function youtubeInfo(id) {
+  try {
+    const page = `https://www.youtube.com/watch?v=${id}`;
+    const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(page)}`);
+    if (!res.ok) return { status: res.status };
+    const data = await res.json();
+    return {
+      status: 200,
+      title: String(data.title || '').slice(0, 100),
+      artist: String(data.author_name || '').replace(/\s*-\s*Topic$/i, '').slice(0, 60),
+    };
+  } catch {
+    return { status: 0 };  // 인터넷 문제: 제목 없이라도 넣어요
+  }
+}
+
+function loadYouTubeApi() {
+  if (ytApi) return ytApi;
+  ytApi = new Promise((resolve, reject) => {
+    if (window.YT?.Player) {
+      resolve();
+      return;
     }
-  }
+    const before = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      before?.();
+      resolve();
+    };
+    const script = document.createElement('script');
+    script.src = 'https://www.youtube.com/iframe_api';
+    script.onerror = () => {
+      ytApi = null;
+      reject(new Error('youtube'));
+    };
+    document.head.append(script);
+  });
+  return ytApi;
 }
 
-bgmPlay.addEventListener('click', async () => {
-  if (!hasMusic()) {
-    showBgmNote('음악 파일이 아직 없어요');
+function currentTrack() {
+  const tracks = state.bgm.tracks;
+  return tracks.find((t) => t.id === bgmCurrent) || tracks[0] || null;
+}
+
+async function setupPlayer() {
+  const track = currentTrack();
+  if (!track || ytPlayer) return;
+  bgmCurrent = track.id;
+  try {
+    await loadYouTubeApi();
+  } catch {
+    showBgmNote('유튜브에 연결하지 못했어요. 잠시 뒤에 새로고침해 주세요.');
     return;
   }
-  if (bgm.paused) {
-    try {
-      await bgm.play();
-    } catch {
-      showBgmNote('음악을 재생하지 못했어요');
-    }
-  } else {
-    bgm.pause();
+  if (ytPlayer || !$('bgm-player')) return;
+
+  ytFirstVideo = track.videoId;
+  ytPlayer = new YT.Player('bgm-player', {
+    videoId: track.videoId,
+    playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, origin: location.origin },
+    events: {
+      onReady: () => {
+        ytReady = true;
+        ytPlayer.getIframe().title = '배경음악 유튜브 화면';
+        ytPlayer.setVolume(70);
+        if (bgmMuted) ytPlayer.mute();
+        const now = currentTrack();
+        if (!now) return;
+        if (bgmWantPlay) ytPlayer.loadVideoById(now.videoId);
+        else if (now.videoId !== ytFirstVideo) ytPlayer.cueVideoById(now.videoId);
+      },
+      onStateChange: onBgmState,
+      onError: onBgmError,
+    },
+  });
+  renderBgmNow();
+}
+
+function destroyPlayer() {
+  ytPlayer?.destroy();
+  ytPlayer = null;
+  ytReady = false;
+  bgmPlaying = false;
+  bgmWantPlay = false;
+  if (!$('bgm-player')) {
+    const holder = el('div');
+    holder.id = 'bgm-player';
+    document.querySelector('.bgm-screen').prepend(holder);
   }
-});
+  updatePlayButton();
+  updateBgmProgress();
+}
 
-$('bgm-prev').addEventListener('click', () => {
-  if (hasMusic()) bgm.currentTime = 0;
-});
-
-$('bgm-next').addEventListener('click', () => {
-  if (hasMusic() && Number.isFinite(bgm.duration)) {
-    bgm.currentTime = Math.min(bgm.duration, bgm.currentTime + 10);
+function onBgmState(event) {
+  const S = YT.PlayerState;
+  if (event.data === S.PLAYING) {
+    bgmPlaying = true;
+    bgmWantPlay = false;
+    bgmErrors = 0;
+    bgmRetried = null;
+  } else if (event.data === S.PAUSED || event.data === S.CUED) {
+    bgmPlaying = false;
+  } else if (event.data === S.ENDED) {
+    bgmPlaying = false;
+    nextTrack(true);
   }
-});
+  updatePlayButton();
+  markBgmCurrent();
+}
 
-$('bgm-repeat').addEventListener('click', (event) => {
-  bgm.loop = !bgm.loop;
-  event.currentTarget.setAttribute('aria-pressed', String(bgm.loop));
-});
+function onBgmError(event) {
+  bgmPlaying = false;
+  updatePlayButton();
 
-$('bgm-mute').addEventListener('click', (event) => {
-  bgm.muted = !bgm.muted;
-  event.currentTarget.setAttribute('aria-pressed', String(bgm.muted));
-  event.currentTarget.textContent = bgm.muted ? '✕' : '♪';
-  event.currentTarget.setAttribute('aria-label', bgm.muted ? '소리 켜기' : '소리 끄기');
-});
+  // 가끔 처음 한 번만 실패하는 경우가 있어서, 같은 곡을 한 번 더 시도해 봐요
+  const track = currentTrack();
+  if (track && bgmRetried !== track.videoId) {
+    bgmRetried = track.videoId;
+    setTimeout(() => ytPlayer?.loadVideoById(track.videoId), 800);
+    return;
+  }
 
-bgm.addEventListener('play', () => {
-  bgmPlay.textContent = '❚❚';
-  bgmPlay.setAttribute('aria-label', '멈춤');
-});
+  bgmErrors += 1;
+  const why = [101, 150].includes(event.data) ? '유튜브에서 퍼가기를 막아 둔 곡이라' : '재생할 수 없는 곡이라';
+  if (bgmErrors >= state.bgm.tracks.length) {
+    bgmErrors = 0;
+    showBgmNote(`${why} 멈췄어요`, 6000);
+    return;
+  }
+  showBgmNote(`${why} 다음 곡으로 넘어갈게요`, 5000);
+  nextTrack(false);
+}
 
-bgm.addEventListener('pause', () => {
-  bgmPlay.textContent = '▶';
-  bgmPlay.setAttribute('aria-label', '재생');
-});
+function playTrack(id, autoplay = true) {
+  const track = state.bgm.tracks.find((t) => t.id === id);
+  if (!track) return;
+  bgmCurrent = id;
+  renderBgmNow();
+  markBgmCurrent();
+  if (!ytPlayer || !ytReady) {
+    bgmWantPlay = autoplay;
+    setupPlayer();
+    return;
+  }
+  if (autoplay) ytPlayer.loadVideoById(track.videoId);
+  else ytPlayer.cueVideoById(track.videoId);
+}
+
+// auto: 곡이 끝나서 저절로 넘어가는 경우 (한 곡 반복이면 같은 곡을 다시)
+function nextTrack(auto = false) {
+  const tracks = state.bgm.tracks;
+  if (!tracks.length) return;
+  if (auto && bgmRepeatOne && ytReady) {
+    ytPlayer.seekTo(0, true);
+    ytPlayer.playVideo();
+    return;
+  }
+  const i = Math.max(0, tracks.findIndex((t) => t.id === bgmCurrent));
+  let n = (i + 1) % tracks.length;
+  if (bgmShuffle && tracks.length > 1) {
+    do { n = Math.floor(Math.random() * tracks.length); } while (n === i);
+  }
+  playTrack(tracks[n].id, true);
+}
+
+function prevTrack() {
+  const tracks = state.bgm.tracks;
+  if (!tracks.length) return;
+  if (ytReady && ytPlayer.getCurrentTime() > 3) {
+    ytPlayer.seekTo(0, true);  // 3초 넘게 들었으면 이 곡 처음으로
+    return;
+  }
+  const i = Math.max(0, tracks.findIndex((t) => t.id === bgmCurrent));
+  playTrack(tracks[(i - 1 + tracks.length) % tracks.length].id, true);
+}
+
+function updatePlayButton() {
+  const b = $('bgm-play');
+  b.textContent = bgmPlaying ? '❚❚' : '▶';
+  b.setAttribute('aria-label', bgmPlaying ? '멈춤' : '재생');
+}
 
 // 재생 막대와 시간
 function updateBgmProgress() {
-  const ratio = bgm.duration ? bgm.currentTime / bgm.duration : 0;
+  const cur = ytReady ? ytPlayer.getCurrentTime() || 0 : 0;
+  const dur = ytReady ? ytPlayer.getDuration() || 0 : 0;
+  const ratio = dur ? Math.min(1, cur / dur) : 0;
   $('bgm-bar').style.width = `${ratio * 100}%`;
-  $('bgm-cur').textContent = formatTime(bgm.currentTime);
-  $('bgm-dur').textContent = formatTime(bgm.duration);
+  $('bgm-progress').setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+  $('bgm-cur').textContent = formatTime(cur);
+  $('bgm-dur').textContent = formatTime(dur);
 }
 
-bgm.addEventListener('timeupdate', updateBgmProgress);
-bgm.addEventListener('loadedmetadata', updateBgmProgress);
+setInterval(() => { if (ytReady) updateBgmProgress(); }, 500);
 
-// 앨범 표지 바꾸기·지우기
-$('bgm-cover-btn').addEventListener('click', () => $('bgm-cover-input').click());
+// 지금 곡 제목·가수
+function renderBgmNow() {
+  const track = currentTrack();
+  $('bgm-song').textContent = track ? (track.title || '제목 없는 곡') : '배경음악 없음';
+  $('bgm-artist').textContent = track ? (track.artist || '-') : '-';
+  $('bgm-screen-empty').hidden = Boolean(track);
+}
 
-$('bgm-cover-input').addEventListener('change', async (event) => {
+// 플레이리스트에서 지금 곡 표시 (편집 중인 칸을 다시 그리지 않으려고 표시만 바꿔요)
+function markBgmCurrent() {
+  const id = currentTrack()?.id;
+  document.querySelectorAll('#bgm-list > li[data-id]').forEach((li) => {
+    li.classList.toggle('is-current', li.dataset.id === id);
+    li.classList.toggle('is-playing', li.dataset.id === id && bgmPlaying);
+  });
+}
+
+function removeTrack(id) {
+  const tracks = state.bgm.tracks;
+  const i = tracks.findIndex((t) => t.id === id);
+  if (i < 0) return;
+  const wasCurrent = currentTrack()?.id === id;
+  tracks.splice(i, 1);
+  saveNow('bgm');
+  if (!tracks.length) {
+    bgmCurrent = null;
+    destroyPlayer();
+  } else if (wasCurrent) {
+    playTrack(tracks[Math.min(i, tracks.length - 1)].id, bgmPlaying);
+  }
+  renderBgm();
+}
+
+function renderBgmList() {
+  const list = $('bgm-list');
+  const tracks = state.bgm.tracks;
+  $('bgm-count').textContent = tracks.length ? `(${tracks.length})` : '';
+
+  list.replaceChildren(...tracks.map((track, index) => {
+    const li = el('li', 'bgm-track');
+    li.dataset.id = track.id;
+    const num = el('span', 'bgm-num', pad(index + 1));
+
+    if (editing) {
+      const title = textInput(track.title, '곡 제목', (value) => {
+        track.title = value;
+        saveLater('bgm');
+        renderBgmNow();
+      });
+      title.maxLength = 100;
+      const artist = textInput(track.artist, '가수', (value) => {
+        track.artist = value;
+        saveLater('bgm');
+        renderBgmNow();
+      });
+      artist.maxLength = 60;
+
+      const up = button('▲', 'mini-btn', () => {
+        if (moveItem(tracks, index, -1)) { saveNow('bgm'); renderBgmList(); }
+      });
+      const down = button('▼', 'mini-btn', () => {
+        if (moveItem(tracks, index, 1)) { saveNow('bgm'); renderBgmList(); }
+      });
+      up.disabled = index === 0;
+      down.disabled = index === tracks.length - 1;
+      up.setAttribute('aria-label', '위로');
+      down.setAttribute('aria-label', '아래로');
+      const play = button('▶', 'mini-btn', () => playTrack(track.id, true));
+      play.setAttribute('aria-label', '이 곡 틀기');
+
+      const tools = el('div', 'bgm-track-tools');
+      tools.append(play, up, down, confirmButton('삭제', 'mini-btn danger', '정말?', () => removeTrack(track.id)));
+      li.append(num, title, artist, tools);
+    } else {
+      const pick = button('', 'bgm-track-btn', () => playTrack(track.id, true));
+      pick.title = track.artist ? `${track.title} - ${track.artist}` : track.title;
+      pick.append(num, el('span', 'bgm-track-title', track.title || '제목 없는 곡'));
+      li.append(pick);
+    }
+    return li;
+  }));
+
+  if (!tracks.length) {
+    list.append(el('li', 'bgm-empty', editing ? '아래 칸에 유튜브 링크를 붙여 넣어 첫 곡을 추가해요' : '아직 곡이 없어요'));
+  }
+  markBgmCurrent();
+}
+
+function renderBgm() {
+  renderBgmNow();
+  renderBgmList();
+}
+
+$('bgm-play').addEventListener('click', () => {
+  if (!state.bgm.tracks.length) {
+    showBgmNote(editing ? '아래 칸에 유튜브 링크를 붙여 넣어 곡을 추가해요' : '아직 곡이 없어요');
+    return;
+  }
+  if (!ytReady) {
+    bgmWantPlay = true;
+    setupPlayer();
+    showBgmNote('불러오는 중…', 2000);
+    return;
+  }
+  if (bgmPlaying) {
+    ytPlayer.pauseVideo();
+    return;
+  }
+  ytPlayer.playVideo();
+  // 휴대폰에서 막히는 경우가 있어서, 안 되면 화면을 직접 눌러 달라고 알려요
+  setTimeout(() => {
+    if (!bgmPlaying && ytReady && ytPlayer.getPlayerState() !== YT.PlayerState.BUFFERING) {
+      showBgmNote('재생이 안 되면 위쪽 영상 화면을 한 번 눌러 주세요', 5000);
+    }
+  }, 2500);
+});
+
+$('bgm-next').addEventListener('click', () => nextTrack(false));
+$('bgm-prev').addEventListener('click', prevTrack);
+
+$('bgm-shuffle').addEventListener('click', (event) => {
+  bgmShuffle = !bgmShuffle;
+  event.currentTarget.setAttribute('aria-pressed', String(bgmShuffle));
+  showBgmNote(bgmShuffle ? '섞어 듣기 켰어요' : '순서대로 들어요', 1800);
+});
+
+$('bgm-repeat').addEventListener('click', (event) => {
+  bgmRepeatOne = !bgmRepeatOne;
+  event.currentTarget.setAttribute('aria-pressed', String(bgmRepeatOne));
+  showBgmNote(bgmRepeatOne ? '한 곡만 반복해요' : '플레이리스트 전체를 반복해요', 1800);
+});
+
+$('bgm-mute').addEventListener('click', (event) => {
+  bgmMuted = !bgmMuted;
+  if (ytReady) {
+    if (bgmMuted) ytPlayer.mute();
+    else ytPlayer.unMute();
+  }
+  event.currentTarget.setAttribute('aria-pressed', String(bgmMuted));
+  event.currentTarget.textContent = bgmMuted ? '✕' : '♪';
+  event.currentTarget.setAttribute('aria-label', bgmMuted ? '소리 켜기' : '소리 끄기');
+});
+
+// 재생 막대를 눌러서 원하는 곳으로
+$('bgm-progress').addEventListener('click', (event) => {
+  if (!ytReady) return;
+  const rect = event.currentTarget.getBoundingClientRect();
+  const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+  ytPlayer.seekTo(ratio * (ytPlayer.getDuration() || 0), true);
+  updateBgmProgress();
+});
+
+$('bgm-progress').addEventListener('keydown', (event) => {
+  if (!ytReady || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  const step = event.key === 'ArrowLeft' ? -5 : 5;
+  ytPlayer.seekTo(Math.max(0, ytPlayer.getCurrentTime() + step), true);
+  updateBgmProgress();
+});
+
+// 유튜브 링크로 곡 추가 (편집 모드)
+$('bgm-add').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = $('bgm-link');
+  const submit = event.currentTarget.querySelector('button');
+  const videoId = youtubeId(input.value);
+  if (!videoId) {
+    showBgmNote('유튜브 영상 링크가 맞는지 확인해 주세요', 4000);
+    return;
+  }
+  submit.disabled = true;
+  showBgmNote('곡 정보를 가져오는 중…', 8000);
+  const info = await youtubeInfo(videoId);
+  submit.disabled = false;
+
+  if (info.status === 401 || info.status === 403) {
+    showBgmNote('이 영상은 유튜브에서 퍼가기를 막아 뒀거나 비공개라서 여기서 틀 수 없어요. 같은 곡의 다른 영상을 찾아 보세요.', 7000);
+    return;
+  }
+  if (info.status === 400 || info.status === 404) {
+    showBgmNote('영상을 찾지 못했어요. 지워졌거나 비공개인 영상일 수 있어요.', 6000);
+    return;
+  }
+
+  const track = { id: uid(), videoId, title: info.title || '제목 없는 곡', artist: info.artist || '' };
+  state.bgm.tracks.push(track);
+  input.value = '';
+  const ok = await saveNow('bgm');
+  showBgmNote(ok ? `"${track.title}" 추가했어요` : '저장하지 못했어요. 인터넷 연결을 확인해 주세요.', 4000);
+  if (state.bgm.tracks.length === 1) bgmCurrent = track.id;
+  renderBgm();
+  if (!ytPlayer) setupPlayer();
+});
+
+
+/* ---------- 16. 디데이 ----------
+   커플 날짜 세는 방식이에요: 사귄 날이 1일, 100일은 사귄 날 + 99일.
+   다가오는 100일 단위 기념일과 주년을 같이 보여 줘요. */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+let ddayShownDay = null;
+
+function dayNumber(iso) {  // 'YYYY-MM-DD' → 날짜만 있는 숫자
+  const [y, m, d] = iso.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+function todayNumber() {
+  const now = new Date();
+  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function formatDayNumber(ms) {
+  const d = new Date(ms);
+  return `${d.getUTCFullYear()}.${pad(d.getUTCMonth() + 1)}.${pad(d.getUTCDate())}`;
+}
+
+function ddayMilestones(start, today, days) {
+  const list = [];
+  const hundred = Math.max(1, Math.ceil(days / 100)) * 100;
+  list.push({ label: `${hundred.toLocaleString()}일`, at: start + (hundred - 1) * DAY_MS });
+  const s = new Date(start);
+  for (let k = 1; k < 150; k += 1) {
+    const at = Date.UTC(s.getUTCFullYear() + k, s.getUTCMonth(), s.getUTCDate());
+    if (at >= today) {
+      list.push({ label: `${k}주년`, at });
+      break;
+    }
+  }
+  return list.sort((a, b) => a.at - b.at);
+}
+
+function fillDdayView(view) {
+  const { title, date } = state.dday;
+  view.replaceChildren(el('p', 'dday-title', title || '♥'));
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) {
+    view.append(el('p', 'dday-empty', editing ? '위에서 사귄 날을 골라 주세요' : 'coming soon ♥'));
+    return;
+  }
+
+  const start = dayNumber(date);
+  const today = todayNumber();
+  const days = Math.floor((today - start) / DAY_MS) + 1;  // 오늘이 며칠째
+
+  if (days < 1) {
+    view.append(el('p', 'dday-num', `D-${1 - days}`), el('p', 'dday-since', `${formatDayNumber(start)} 시작`));
+    return;
+  }
+
+  const num = el('p', 'dday-num');
+  num.append(el('span', 'dday-n', days.toLocaleString()), el('span', 'dday-unit', '일째'));
+  view.append(num, el('p', 'dday-since', `since ${formatDayNumber(start)}`));
+
+  const list = el('ul', 'dday-list');
+  ddayMilestones(start, today, days).forEach((m) => {
+    const left = Math.round((m.at - today) / DAY_MS);
+    const li = el('li', left === 0 ? 'is-today' : '');
+    li.append(
+      el('span', 'dday-m-label', m.label),
+      el('span', 'dday-m-date', formatDayNumber(m.at)),
+      el('span', 'dday-m-left', left === 0 ? '오늘 ♥' : `D-${left}`),
+    );
+    list.append(li);
+  });
+  view.append(list);
+}
+
+function renderDday() {
+  const box = $('dday');
+  box.replaceChildren();
+  ddayShownDay = todayNumber();
+  const view = el('div', 'dday-view');
+
+  if (editing) {
+    const title = textInput(state.dday.title, '예: 크림 ♥ 챔피언', (value) => {
+      state.dday.title = value;
+      saveLater('dday');
+      fillDdayView(view);
+    });
+    title.maxLength = 30;
+    const date = el('input', 'edit-input');
+    date.type = 'date';
+    date.value = state.dday.date || '';
+    date.addEventListener('change', () => {
+      state.dday.date = date.value;
+      saveNow('dday');
+      fillDdayView(view);
+    });
+    const fields = el('div', 'dday-fields');
+    fields.append(field('제목', title), field('사귄 날 (이날이 1일)', date));
+    box.append(fields);
+  }
+
+  fillDdayView(view);
+  box.append(view);
+}
+
+// 자정이 지나면 날짜를 새로 세요
+setInterval(() => {
+  if (ddayShownDay !== null && todayNumber() !== ddayShownDay && !editing) renderDday();
+}, 60 * 1000);
+
+
+/* ---------- 17. 말랑 클리커 ----------
+   그림을 누르면 고른 효과음과 함께 말랑하게 움직여요.
+   효과음은 녹음 파일이 아니라, 누를 때마다 브라우저가 직접 만들어 내는 소리예요 (Web Audio).
+   그래서 누를 때마다 조금씩 다르게 들려요. */
+
+const CLICKER_SOUNDS = [
+  { id: 'squishy', name: '말랑이', words: ['뾱', '말랑', '꾸욱'], bits: ['♥', '♡'], colors: ['#ff9ecb', '#c8b6fa', '#8fd3f4'] },
+  { id: 'slime', name: '슬라임', words: ['찌걱', '쭈왑', '뽀각'], bits: ['●', '○', '◦'], colors: ['#8fd3f4', '#7b5ae0', '#9ee6cf'] },
+  { id: 'butter', name: '버터슬라임', words: ['푸욱', '스윽', '몽글'], bits: ['●', '◆'], colors: ['#ffe28a', '#ffd25e', '#fff1b8'] },
+  { id: 'wax', name: '왁뿌볼', words: ['바삭', '와작', '빠직'], bits: ['■', '▪', '▲'], colors: ['#ff8fb1', '#7b5ae0', '#49ace0', '#ffd25e'] },
+];
+
+// 누를 때 그림이 움직이는 모양 (아래쪽을 바닥 삼아 찌그러져요)
+const CLICKER_MOTION = {
+  squishy: {
+    duration: 460,
+    frames: [
+      { transform: 'scale(1, 1)' },
+      { transform: 'scale(1.16, 0.82)', offset: 0.22 },
+      { transform: 'scale(0.93, 1.08)', offset: 0.5 },
+      { transform: 'scale(1.04, 0.97)', offset: 0.75 },
+      { transform: 'scale(1, 1)' },
+    ],
+  },
+  slime: {
+    duration: 760,
+    frames: [
+      { transform: 'scale(1, 1)' },
+      { transform: 'scale(1.2, 0.78)', offset: 0.18 },
+      { transform: 'scale(0.86, 1.16)', offset: 0.38 },
+      { transform: 'scale(1.1, 0.92)', offset: 0.56 },
+      { transform: 'scale(0.95, 1.05)', offset: 0.74 },
+      { transform: 'scale(1.02, 0.99)', offset: 0.88 },
+      { transform: 'scale(1, 1)' },
+    ],
+  },
+  butter: {
+    duration: 820,
+    easing: 'ease-in-out',
+    frames: [
+      { transform: 'scale(1, 1)' },
+      { transform: 'scale(1.13, 0.86)', offset: 0.35 },
+      { transform: 'scale(1.06, 0.94)', offset: 0.6 },
+      { transform: 'scale(1, 1)' },
+    ],
+  },
+  wax: {
+    duration: 330,
+    frames: [
+      { transform: 'scale(1) rotate(0deg)' },
+      { transform: 'scale(0.9) rotate(-5deg)', offset: 0.15 },
+      { transform: 'scale(0.96) rotate(4deg)', offset: 0.35 },
+      { transform: 'scale(0.98) rotate(-3deg)', offset: 0.55 },
+      { transform: 'scale(1) rotate(1deg)', offset: 0.78 },
+      { transform: 'scale(1) rotate(0deg)' },
+    ],
+  },
+};
+
+// 효과음 만들기
+const Asmr = (() => {
+  let ctx = null;
+  let out = null;
+  let noise = null;
+
+  function setup() {
+    if (ctx) {
+      if (ctx.state === 'suspended') ctx.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC();
+    const limiter = ctx.createDynamicsCompressor();
+    out = ctx.createGain();
+    out.gain.value = 0.9;
+    out.connect(limiter);
+    limiter.connect(ctx.destination);
+    // 1초짜리 "쉬이" 소리(백색 소음)를 만들어 두고 잘라 써요
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+  }
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  // 필터를 거친 짧은 소음: 공기 빠지는 소리, 바삭 부서지는 소리
+  function hiss(t, { dur, peak, attack = 0.005, type = 'lowpass', from, to = from, q = 0.7 }) {
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(from, t);
+    filter.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(peak, t + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(out);
+    src.start(t, rand(0, 0.5));
+    src.stop(t + dur + 0.02);
+  }
+
+  // 뽁 하고 터지는 방울 소리
+  function pop(t, { freq, rise = 2.2, dur = 0.05, peak = 0.3 }) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(freq * rise, t + dur * 0.7);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(peak, t + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  const SOUNDS = {
+    // 말랑이: 꾸욱 눌리며 공기 빠지는 소리 + 낮은 뽁
+    squishy(t) {
+      const p = rand(0.85, 1.15);
+      hiss(t, { dur: 0.24, peak: 0.55, attack: 0.012, from: 2400 * p, to: 320 * p });
+      pop(t + 0.01, { freq: 190 * p, rise: 0.6, dur: 0.15, peak: 0.28 });
+    },
+    // 슬라임: 찌걱거리는 물기 + 뽁뽁 터지는 작은 방울들
+    slime(t) {
+      hiss(t, { dur: 0.26, peak: 0.22, attack: 0.02, type: 'bandpass', from: 550, to: 1700, q: 1.6 });
+      const n = 4 + Math.floor(Math.random() * 5);
+      for (let i = 0; i < n; i += 1) {
+        pop(t + rand(0, 0.24), { freq: rand(260, 760), rise: rand(1.8, 3), dur: rand(0.03, 0.06), peak: rand(0.12, 0.3) });
+      }
+    },
+    // 버터슬라임: 부드럽고 묵직하게 푸욱
+    butter(t) {
+      hiss(t, { dur: 0.4, peak: 0.5, attack: 0.05, from: 950, to: 200 });
+      const n = 2 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < n; i += 1) {
+        pop(t + rand(0.05, 0.3), { freq: rand(130, 250), rise: rand(1.4, 1.9), dur: rand(0.06, 0.09), peak: rand(0.1, 0.18) });
+      }
+    },
+    // 왁뿌볼: 겉껍질이 바삭바삭 부서지는 소리 (처음에 몰려서 와작)
+    wax(t) {
+      hiss(t, { dur: 0.03, peak: 0.6, attack: 0.001, type: 'highpass', from: 900, to: 1500 });
+      const n = 26 + Math.floor(Math.random() * 20);
+      for (let i = 0; i < n; i += 1) {
+        hiss(t + Math.pow(Math.random(), 1.8) * 0.24, {
+          dur: rand(0.004, 0.016), peak: rand(0.08, 0.5), attack: 0.0008,
+          type: 'bandpass', from: rand(1800, 7000), q: rand(1, 4),
+        });
+      }
+    },
+  };
+
+  function play(id) {
+    try {
+      setup();
+      (SOUNDS[id] || SOUNDS.squishy)(ctx.currentTime + 0.005);
+    } catch {
+      // 소리를 못 내는 브라우저여도 움직임은 그대로
+    }
+  }
+
+  return { play };
+})();
+
+const CLICK_COUNT_KEY = 'minihome:clicks';
+const CLICK_SOUND_KEY = 'minihome:clickerSound';
+
+function localGet(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function localSet(key, value) {
+  try { localStorage.setItem(key, String(value)); } catch { /* 저장 못 해도 괜찮아요 */ }
+}
+
+let clickCount = Number(localGet(CLICK_COUNT_KEY)) || 0;
+
+function clickerSound() {
+  const id = localGet(CLICK_SOUND_KEY) || state.clicker.sound;
+  return CLICKER_SOUNDS.find((s) => s.id === id) || CLICKER_SOUNDS[0];
+}
+
+const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
+
+// 누른 자리에서 의성어와 작은 조각이 톡톡 튀어나와요
+function spawnBits(stage, x, y, sound) {
+  const word = el('span', 'clicker-word', pickOne(sound.words));
+  word.style.left = `${x}px`;
+  word.style.top = `${y}px`;
+  stage.append(word);
+  word.animate([
+    { transform: 'translate(-50%, -50%) scale(0.6)', opacity: 0 },
+    { transform: 'translate(-50%, -120%) scale(1.1)', opacity: 1, offset: 0.25 },
+    { transform: 'translate(-50%, -230%) scale(1)', opacity: 0 },
+  ], { duration: 720, easing: 'ease-out' }).onfinish = () => word.remove();
+
+  const count = sound.id === 'wax' ? 10 : 6;
+  for (let i = 0; i < count; i += 1) {
+    const bit = el('span', 'clicker-bit', pickOne(sound.bits));
+    bit.style.left = `${x}px`;
+    bit.style.top = `${y}px`;
+    bit.style.color = pickOne(sound.colors);
+    stage.append(bit);
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 28 + Math.random() * 42;
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist - 18;
+    bit.animate([
+      { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.4)`, opacity: 0 },
+    ], { duration: 500 + Math.random() * 300, easing: 'cubic-bezier(.2, .7, .4, 1)' }).onfinish = () => bit.remove();
+  }
+}
+
+function updateClickCount() {
+  $('clicker-count').textContent = clickCount ? `꾹꾹 ${clickCount.toLocaleString()}번` : '꾹 눌러 보세요';
+}
+
+function pressClicker(point, sound = clickerSound(), counted = true) {
+  Asmr.play(sound.id);
+
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const toy = $('clicker-toy');
+    const motion = CLICKER_MOTION[sound.id];
+    toy.getAnimations().forEach((a) => a.cancel());
+    toy.animate(motion.frames, { duration: motion.duration, easing: motion.easing || 'ease-out' });
+
+    const stage = $('clicker-stage');
+    const rect = stage.getBoundingClientRect();
+    const x = point ? point.x - rect.left : rect.width / 2;
+    const y = point ? point.y - rect.top : rect.height / 2;
+    spawnBits(stage, x, y, sound);
+  }
+
+  if (counted) {
+    clickCount += 1;
+    localSet(CLICK_COUNT_KEY, clickCount);
+    updateClickCount();
+  }
+}
+
+function renderClickerSounds() {
+  const current = clickerSound().id;
+  $('clicker-sounds').replaceChildren(...CLICKER_SOUNDS.map((sound) => {
+    const b = button(sound.name, 'mini-btn clicker-chip', () => {
+      localSet(CLICK_SOUND_KEY, sound.id);
+      if (editing) {
+        state.clicker.sound = sound.id;  // 편집 중에 고르면 손님에게 처음 들리는 소리로 저장
+        saveNow('clicker');
+      }
+      renderClickerSounds();
+      pressClicker(null, sound, false);  // 고르면 한 번 들려줘요
+    });
+    b.setAttribute('aria-pressed', String(sound.id === current));
+    return b;
+  }));
+}
+
+async function renderClicker() {
+  const toy = $('clicker-toy');
+  const id = state.clicker.image;
+  const url = id ? await Store.photoURL(id) : '';
+  toy.querySelector('img')?.remove();
+  $('clicker-default').style.display = url ? 'none' : '';
+  if (url) {
+    const img = el('img', 'clicker-img');
+    img.src = url;
+    img.alt = '';
+    img.draggable = false;
+    toy.append(img);
+  }
+  $('clicker-photo-remove').hidden = !id;
+  renderClickerSounds();
+  updateClickCount();
+}
+
+// 마우스·손가락은 누르는 순간 바로 반응하고, 키보드(엔터·스페이스)는 click으로 받아요
+$('clicker-stage').addEventListener('pointerdown', (event) => {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  pressClicker({ x: event.clientX, y: event.clientY });
+});
+
+$('clicker-stage').addEventListener('click', (event) => {
+  if (event.detail === 0) pressClicker(null);
+});
+
+$('clicker-photo-btn').addEventListener('click', () => $('clicker-photo-input').click());
+
+$('clicker-photo-input').addEventListener('change', async (event) => {
   const file = event.target.files[0];
   event.target.value = '';
   if (!file) return;
   try {
     $('save-status').textContent = '사진 올리는 중…';
-    const id = await uploadSmall(file, 600);
-    const old = state.bgm.cover;
-    state.bgm.cover = id;
-    if (await saveNow('bgm') && old) Store.removePhoto(old);
-    renderBgm();
+    const id = await uploadSmall(file, 600, true);  // 투명한 배경을 살려서 올려요
+    const old = state.clicker.image;
+    state.clicker.image = id;
+    if (await saveNow('clicker') && old) Store.removePhoto(old);
+    renderClicker();
   } catch (error) {
     $('save-status').textContent = error.message;
   }
 });
 
-armButton($('bgm-cover-remove'), '정말 지울까요?', async () => {
-  if (!state.bgm.cover) return;
-  const old = state.bgm.cover;
-  state.bgm.cover = null;
-  if (await saveNow('bgm')) Store.removePhoto(old);
-  renderBgm();
+armButton($('clicker-photo-remove'), '정말?', async () => {
+  if (!state.clicker.image) return;
+  const old = state.clicker.image;
+  state.clicker.image = null;
+  if (await saveNow('clicker')) Store.removePhoto(old);
+  renderClicker();
 });
 
 
-/* ---------- 16. 시작하기 ---------- */
+/* ---------- 18. 시작하기 ---------- */
 
 function renderAll() {
   renderInlineText('owner-name', 'ownerName', '이름', 20);
@@ -1654,6 +2388,8 @@ function renderAll() {
   renderBoard();
   renderGuestbook();
   renderBgm();
+  renderDday();
+  renderClicker();
 }
 
 // 저장된 내용의 모양이 기본 내용과 같은지 확인해요 (망가진 데이터 대비)
@@ -1679,6 +2415,13 @@ async function init() {
   if (!Array.isArray(state.board.cats) || !Array.isArray(state.board.posts)) {
     state.board = structuredClone(DEFAULTS.board);
   }
+  // 예전 BGM(음악 파일 방식) 내용은 유튜브 플레이리스트로 새로 시작해요
+  if (!Array.isArray(state.bgm.tracks)) state.bgm = { tracks: [] };
+  state.bgm.tracks = state.bgm.tracks.filter((t) => t && typeof t.id === 'string' && /^[\w-]{11}$/.test(t.videoId));
+  if (typeof state.dday.title !== 'string') state.dday.title = '';
+  if (typeof state.dday.date !== 'string') state.dday.date = '';
+  if (!CLICKER_SOUNDS.some((s) => s.id === state.clicker.sound)) state.clicker.sound = 'squishy';
+  if (typeof state.clicker.image !== 'string') state.clicker.image = null;
   state.guestbook = [];
 
   // 주소 끝에 #board 처럼 붙어 있으면 그 페이지부터 열어요
@@ -1688,6 +2431,7 @@ async function init() {
   renderAll();
   countVisit();
   reloadGuestbook();
+  setupPlayer();  // 곡이 있으면 유튜브 화면을 미리 준비해 둬요 (누르면 바로 나오게)
 }
 
 init();
