@@ -1869,8 +1869,8 @@ body.editing .window-body { height: clamp(520px, calc(100vh - 180px), 740px); }
 @media (min-width: 1201px) {
   /* 오른쪽 줄을 조금 더 오른쪽으로 (다이어리 창 크기는 그대로) */
   .scene {
-    gap: 38px;
-    padding-right: 22px;
+    gap: 33px;
+    padding-right: 27px;
   }
 
   .side-stack {
