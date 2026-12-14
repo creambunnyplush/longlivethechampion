@@ -51,6 +51,7 @@ const DEFAULTS = {
     ],
   },
   myBanner: null,                          // 친구들이 가져가는 내 배너 (사진 id)
+  myBannerText: '가져가서 링크해 주세요 ♥',  // 내 배너 밑 소개 문구
   banners: [],                             // 홈 아래 링크 배너 [{ id, image(사진 id), link, name }]
   bgm: { tracks: [] },                     // 유튜브 플레이리스트 [{ id, videoId, title, artist }]
   dday: { left: '', right: '', date: '' }, // 하트 왼쪽·오른쪽 이름, date: 'YYYY-MM-DD' (사귄 날)
@@ -1152,7 +1153,9 @@ async function renderMyBanner() {
 
     const tools = el('div', 'my-banner-tools');
     tools.append(copyButton('주소 복사', () => SITE_URL), copyButton('배너 코드 복사', code), save);
-    info.append(el('p', 'my-banner-url', SITE_URL), tools, el('p', 'banner-tip', '가져가서 링크해 주세요 ♥'));
+    info.append(el('p', 'my-banner-url', SITE_URL), tools);
+    const intro = state.myBannerText.trim();
+    if (!editing && intro) info.append(el('p', 'banner-tip my-banner-text', intro));
   } else {
     preview.classList.add('is-empty');
     preview.textContent = '내 배너';
@@ -1193,6 +1196,15 @@ async function renderMyBanner() {
     }
     renderMyBanner();
   });
+
+  // 배너 밑 소개 문구 (비워 두면 손님 화면에 안 나와요)
+  const introInput = textInput(state.myBannerText, '배너 소개 문구 (예: 가져가서 링크해 주세요 ♥)', (value) => {
+    state.myBannerText = value;
+    saveLater('myBannerText');
+  });
+  introInput.maxLength = 60;
+  introInput.setAttribute('aria-label', '배너 소개 문구');
+  info.append(introInput);
 
   const edit = el('div', 'item-tools my-banner-edit');
   edit.append(button(id ? '배너 바꾸기' : '내 배너 올리기', 'mini-btn', () => fileInput.click()));
