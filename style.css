@@ -270,10 +270,12 @@ a { color: var(--sky-deep); }
   gap: 8px;
 }
 
+/* 사진이 없을 때: 체크무늬 정사각형 자리 */
 .profile-photo {
   --bc: var(--sky-strong);
   --s: 4px;
   --sc: var(--shade-paper);
+  container-type: inline-size;
   aspect-ratio: 1 / 1;
   display: grid;
   place-items: center;
@@ -285,9 +287,18 @@ a { color: var(--sky-deep); }
   background-size: 16px 16px;
 }
 
+/* 사진이 있을 때: 여백 없이, 칸이 사진 비율을 그대로 따라가요 */
+.profile-photo:has(img) {
+  aspect-ratio: auto;
+  display: block;
+  padding: 0;
+}
+
 .profile-photo img {
+  display: block;
   width: 100%;
-  height: 100%;
+  height: auto;
+  max-height: 150cqw;  /* 아주 긴 세로 사진은 가로의 1.5배까지만 보여요 */
   object-fit: cover;
 }
 
