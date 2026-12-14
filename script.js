@@ -174,6 +174,288 @@ function moveItem(list, index, direction) {
 }
 
 
+/* ---------- 다이어리·게시판 본문 (HTML 쓰기) ----------
+   본문에 HTML이 있으면 꾸밈으로 보여 줘요.
+   안전 필터: 허락한 태그·꾸밈만 새로 만들어 옮겨 담고,
+   스크립트·클릭하면 실행되는 코드·화면을 덮는 꾸밈 같은 위험한 건 버려요.
+   (방명록은 여기를 쓰지 않아서 계속 글자만 보여요) */
+const RichText = (() => {
+  // 그대로 살려 주는 태그
+  const KEEP = new Set([
+    'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del', 'ins', 'mark', 'small', 'big', 'sub', 'sup',
+    'br', 'wbr', 'p', 'div', 'span', 'font', 'center', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    'blockquote', 'pre', 'code', 'kbd', 'q', 'cite', 'abbr', 'hr', 'ul', 'ol', 'li', 'dl', 'dt', 'dd',
+    'a', 'img', 'figure', 'figcaption', 'details', 'summary', 'marquee', 'ruby', 'rt', 'rp',
+    'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'iframe',
+  ]);
+  // 안에 든 것까지 통째로 버리는 태그 (나머지 모르는 태그는 껍데기만 벗기고 글자는 남겨요)
+  const DROP = new Set([
+    'script', 'style', 'noscript', 'template', 'object', 'embed', 'applet', 'frame', 'frameset',
+    'form', 'input', 'button', 'select', 'textarea', 'svg', 'math', 'link', 'meta', 'base', 'title', 'head',
+  ]);
+  // 줄 단위로 놓이는 태그 (이 앞뒤의 엔터는 줄바꿈으로 치지 않아요)
+  const BLOCK = new Set([
+    'p', 'div', 'center', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'hr', 'ul', 'ol', 'li',
+    'dl', 'dt', 'dd', 'figure', 'figcaption', 'details', 'summary', 'marquee', 'iframe',
+    'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
+  ]);
+  // 안에 글자가 오면 안 되는 태그 (줄맞춤용 빈칸·엔터는 버려요)
+  const NO_TEXT = new Set(['ul', 'ol', 'dl', 'table', 'thead', 'tbody', 'tfoot', 'tr']);
+
+  // 태그별로 남겨 주는 속성
+  const ATTRS = {
+    '*': ['title', 'style', 'align', 'dir', 'lang'],
+    a: ['href'],
+    img: ['src', 'alt', 'width', 'height'],
+    font: ['color', 'size', 'face'],
+    table: ['width', 'border', 'cellpadding', 'cellspacing', 'bgcolor'],
+    tr: ['bgcolor', 'valign'],
+    td: ['colspan', 'rowspan', 'width', 'bgcolor', 'valign'],
+    th: ['colspan', 'rowspan', 'width', 'bgcolor', 'valign'],
+    ol: ['start', 'type', 'reversed'],
+    li: ['value'],
+    details: ['open'],
+    marquee: ['direction', 'behavior', 'scrollamount', 'scrolldelay', 'loop', 'width', 'height', 'bgcolor'],
+    iframe: ['src', 'width', 'height', 'title'],
+  };
+  const VALUE_OK = {
+    width: /^\d+(\.\d+)?%?$/,
+    height: /^\d+(\.\d+)?%?$/,
+    border: /^\d+$/, cellpadding: /^\d+$/, cellspacing: /^\d+$/,
+    colspan: /^\d+$/, rowspan: /^\d+$/, start: /^-?\d+$/, value: /^-?\d+$/,
+    scrollamount: /^\d+$/, scrolldelay: /^\d+$/, loop: /^-?\d+$/,
+    size: /^[+-]?[1-7]$/,
+    color: /^[#\w\s(),.%-]+$/, bgcolor: /^[#\w\s(),.%-]+$/,
+    face: /^[^<>(){};:]+$/,
+    align: /^(left|right|center|justify|top|middle|bottom)$/i,
+    valign: /^(top|middle|bottom|baseline)$/i,
+    direction: /^(left|right|up|down)$/i,
+    behavior: /^(scroll|slide|alternate)$/i,
+    type: /^[1aAiI]$/,
+    dir: /^(ltr|rtl|auto)$/i,
+  };
+
+  // style="..." 안에서 허락하는 꾸밈 (position처럼 화면을 덮을 수 있는 건 빠져 있어요)
+  const CSS_PREFIX = [
+    'color', 'background', 'font', 'text-', 'line-height', 'letter-spacing', 'word-spacing', 'white-space',
+    'margin', 'padding', 'border', 'outline', 'width', 'height', 'min-', 'max-', 'display', 'vertical-align',
+    'float', 'clear', 'opacity', 'box-shadow', 'list-style', 'overflow', 'image-rendering', 'object-fit',
+    'aspect-ratio', 'gap', 'row-gap', 'column-gap', 'justify-content', 'align-items', 'flex', 'writing-mode',
+    'box-sizing', 'filter', 'word-break', 'overflow-wrap',
+  ];
+  // 바깥 사진·파일을 몰래 불러오거나 코드를 끼워 넣을 수 있는 값은 버려요
+  const CSS_BAD = /url\s*\(|image-set|image\s*\(|expression|javascript:|@import|\\|<|>/i;
+
+  // 영상은 유튜브·스포티파이 '퍼가기' 주소만 받아요
+  const EMBEDS = [
+    { re: /^https:\/\/(www\.)?(youtube\.com|youtube-nocookie\.com)\/embed\/[\w-]+([?#][^\s"'<>]*)?$/i, cls: 'rich-video' },
+    { re: /^https:\/\/open\.spotify\.com\/embed\/[\w/-]+([?#][^\s"'<>]*)?$/i, cls: 'rich-music' },
+  ];
+
+  const looksLikeHTML = (text) => /<[a-z!/][^>]*>|&(#\d+|#x[\da-f]+|[a-z]+\d*);/i.test(text);
+
+  const tagOf = (node) => (node && node.nodeType === 1 ? node.localName : '');
+  const isBlock = (node) => BLOCK.has(tagOf(node)) || DROP.has(tagOf(node));
+
+  // 주석(<!-- -->)은 건너뛰고 옆 노드를 찾아요
+  function sibling(node, dir) {
+    let n = node[dir];
+    while (n && n.nodeType === 8) n = n[dir];
+    return n;
+  }
+
+  function copyStyle(from, to) {
+    const st = from.style;
+    if (!st) return;
+    for (let i = 0; i < st.length; i += 1) {
+      const prop = st[i];
+      const value = st.getPropertyValue(prop);
+      if (!CSS_PREFIX.some((p) => prop.startsWith(p))) continue;
+      if (CSS_BAD.test(value)) continue;
+      to.style.setProperty(prop, value, st.getPropertyPriority(prop));
+    }
+  }
+
+  function safeLink(href) {
+    const url = href.trim();
+    if (url.startsWith('#')) return { url, outside: false };
+    if (/^(https?:|mailto:)/i.test(url)) return { url, outside: true };
+    return null;
+  }
+
+  function copyElement(src) {
+    const tag = src.localName;
+    let dst;
+
+    if (tag === 'iframe') {
+      const url = (src.getAttribute('src') || '').trim();
+      const embed = EMBEDS.find((e) => e.re.test(url));
+      if (!embed) return null;
+      dst = document.createElement('iframe');
+      dst.src = url;
+      dst.className = embed.cls;
+      dst.title = src.getAttribute('title') || '퍼온 영상';
+      dst.loading = 'lazy';
+      dst.referrerPolicy = 'strict-origin-when-cross-origin';
+      dst.setAttribute('allow', 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture');
+      dst.setAttribute('allowfullscreen', '');
+      dst.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox');
+      if (embed.cls === 'rich-music') {
+        const h = src.getAttribute('height');
+        dst.height = h && /^\d+$/.test(h) ? h : '152';
+      }
+      return dst;
+    }
+
+    dst = document.createElement(tag);
+    const allowed = [...ATTRS['*'], ...(ATTRS[tag] || [])];
+
+    for (const name of allowed) {
+      if (!src.hasAttribute(name)) continue;
+      const value = src.getAttribute(name);
+
+      if (name === 'style') { copyStyle(src, dst); continue; }
+
+      if (name === 'href') {
+        const link = safeLink(value);
+        if (!link) continue;
+        dst.setAttribute('href', link.url);
+        if (link.outside) {
+          dst.target = '_blank';
+          dst.rel = 'noopener noreferrer nofollow';
+        }
+        continue;
+      }
+
+      if (name === 'src') {
+        if (!/^https?:\/\//i.test(value.trim())) continue;
+        dst.setAttribute('src', value.trim());
+        dst.loading = 'lazy';
+        dst.decoding = 'async';
+        dst.referrerPolicy = 'no-referrer';
+        continue;
+      }
+
+      if (VALUE_OK[name] && !VALUE_OK[name].test(value.trim())) continue;
+      dst.setAttribute(name, value);
+    }
+
+    if (tag === 'img' && !dst.hasAttribute('src')) return null;
+    return dst;
+  }
+
+  // 글자 속 엔터를 줄바꿈(<br>)으로 바꿔요. 태그로 줄이 이미 나뉘는 자리의 엔터는 빼요.
+  function copyText(src, parentTag, out) {
+    let text = src.data;
+    if (NO_TEXT.has(parentTag)) {
+      if (text.trim()) out.append(text.trim());
+      return;
+    }
+    const prev = sibling(src, 'previousSibling');
+    const next = sibling(src, 'nextSibling');
+    const atStart = prev ? (isBlock(prev) || tagOf(prev) === 'br') : true;
+    const atEnd = next ? isBlock(next) : true;
+    if (atStart) text = text.replace(/^[ \t]*\r?\n/, '');
+    if (atEnd) text = text.replace(/\r?\n[ \t]*$/, '');
+
+    text.split(/\r?\n/).forEach((line, i) => {
+      if (i > 0) out.append(document.createElement('br'));
+      if (line) out.append(line);
+    });
+  }
+
+  function copyChildren(from, to, inPre) {
+    for (const node of from.childNodes) {
+      if (node.nodeType === 3) {
+        if (inPre) to.append(node.data);
+        else copyText(node, tagOf(from), to);
+        continue;
+      }
+      if (node.nodeType !== 1) continue;
+
+      const tag = node.localName;
+      if (DROP.has(tag)) continue;
+      if (!KEEP.has(tag)) {
+        copyChildren(node, to, inPre);  // 모르는 태그는 껍데기만 벗겨요
+        continue;
+      }
+      const copy = copyElement(node);
+      if (!copy) continue;
+      if (tag !== 'iframe') copyChildren(node, copy, inPre || tag === 'pre');
+      to.append(copy);
+    }
+  }
+
+  // 본문 글을 화면에 붙일 상자로 만들어요
+  function render(text, className = 'post-text') {
+    const box = el('div', className);
+    const body = String(text ?? '');
+    if (!looksLikeHTML(body)) {
+      box.textContent = body;  // HTML이 없으면 예전처럼 글자 그대로
+      return box;
+    }
+    box.classList.add('rich');
+    const doc = new DOMParser().parseFromString(body, 'text/html');  // 화면 밖에서만 읽어서, 이 단계에선 아무것도 실행되지 않아요
+    copyChildren(doc.body, box, false);
+    return box;
+  }
+
+  return { render };
+})();
+
+// 본문 쓰는 칸 위에 붙는 꾸미기 단추 + 미리보기
+function richToolbar(area) {
+  const SNIPPETS = [
+    ['굵게', '<b>', '</b>', '글자'],
+    ['기울임', '<i>', '</i>', '글자'],
+    ['밑줄', '<u>', '</u>', '글자'],
+    ['보라색', '<span style="color:#7b5ae0">', '</span>', '글자'],
+    ['크게', '<span style="font-size:20px">', '</span>', '글자'],
+    ['가운데', '<center>', '</center>', '글자'],
+    ['흐르는 글씨', '<marquee>', '</marquee>', '글자'],
+    ['링크', '<a href="https://">', '</a>', '글자'],
+    ['사진', '<img src="', '">', '사진 주소'],
+  ];
+
+  const wrap = el('div', 'rich-tools');
+  const buttons = el('div', 'rich-buttons');
+  SNIPPETS.forEach(([label, before, after, sample]) => {
+    buttons.append(button(label, 'mini-btn', () => {
+      const { selectionStart: s, selectionEnd: e, value } = area;
+      const inner = value.slice(s, e) || sample;
+      area.setRangeText(before + inner + after, s, e, 'end');
+      area.setSelectionRange(s + before.length, s + before.length + inner.length);
+      area.focus();
+      area.dispatchEvent(new Event('input'));
+    }));
+  });
+
+  const preview = el('div', 'rich-preview');
+  preview.hidden = true;
+  const update = () => {
+    preview.replaceChildren(
+      el('span', 'rich-preview-label', '미리보기'),
+      RichText.render(area.value || '(아직 비어 있어요)'),
+    );
+  };
+  const toggle = button('미리보기', 'mini-btn', () => {
+    preview.hidden = !preview.hidden;
+    toggle.classList.toggle('is-on', !preview.hidden);
+    if (!preview.hidden) update();
+  });
+  area.addEventListener('input', () => { if (!preview.hidden) update(); });
+  buttons.append(toggle);
+
+  const hint = el('p', 'rich-hint',
+    'HTML을 쓸 수 있어요. 엔터를 치면 그대로 줄이 바뀌어요. '
+    + '유튜브 영상은 영상 아래 [공유 → 퍼가기]에 나오는 코드를 그대로 붙여 넣으면 돼요. '
+    + '사진 주소는 사진 위에서 오른쪽 클릭 → [이미지 주소 복사]로 얻을 수 있어요.');
+
+  wrap.append(buttons, hint);
+  return { tools: wrap, preview };
+}
+
+
 /* ---------- 2. 저장하기 ---------- */
 
 const saveTimers = {};
@@ -767,7 +1049,7 @@ function renderDiary() {
 
     const body = el('div', 'diary-body');
     if (entry.meta) body.append(el('p', 'diary-meta', entry.meta));
-    body.append(el('p', 'post-text', entry.body));
+    body.append(RichText.render(entry.body));
 
     if (editing) {
       const tools = el('div', 'item-tools');
@@ -817,7 +1099,8 @@ function makeDiaryForm() {
     submit,
   );
 
-  form.append(field('날짜', date), field('날씨·기분 (안 써도 돼요)', meta), field('제목', title), field('내용', body), actions);
+  const rich = richToolbar(body);
+  form.append(field('날짜', date), field('날씨·기분 (안 써도 돼요)', meta), field('제목', title), rich.tools, field('내용', body), rich.preview, actions);
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -1035,7 +1318,7 @@ function makePostView(id) {
     );
   }
 
-  article.append(head, el('div', 'post-text', post.body), actions);
+  article.append(head, RichText.render(post.body), actions);
   return article;
 }
 
@@ -1070,7 +1353,8 @@ function makePostForm(id) {
     submit,
   );
 
-  form.append(field('카테고리', cat), field('제목', title), field('내용', body), actions);
+  const rich = richToolbar(body);
+  form.append(field('카테고리', cat), field('제목', title), rich.tools, field('내용', body), rich.preview, actions);
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();

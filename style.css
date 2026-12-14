@@ -75,6 +75,130 @@ a { color: var(--sky-deep); }
   word-break: break-word;
 }
 
+/* HTML로 쓴 본문: 엔터는 <br>로 바꿔 두었으니 평소 글처럼 흘러가요.
+   overflow:auto 라서 꾸밈이 본문 칸 밖으로 넘쳐 다른 곳을 덮지 못해요 */
+.post-text.rich {
+  white-space: normal;
+  overflow: auto;
+}
+
+.post-text.rich > :first-child { margin-top: 0; }
+.post-text.rich > :last-child { margin-bottom: 0; }
+
+.post-text.rich p { margin: 0 0 0.6em; }
+
+.post-text.rich h1,
+.post-text.rich h2,
+.post-text.rich h3,
+.post-text.rich h4 {
+  margin: 0.4em 0 0.3em;
+  color: var(--sky-deep);
+  line-height: 1.4;
+}
+
+.post-text.rich h1 { font-size: 20px; }
+.post-text.rich h2 { font-size: 17px; }
+.post-text.rich h3 { font-size: 15px; }
+.post-text.rich h4 { font-size: 13px; }
+
+.post-text.rich a { color: var(--purple); }
+
+.post-text.rich img {
+  max-width: 100%;
+  height: auto;
+  vertical-align: bottom;
+}
+
+.post-text.rich ul,
+.post-text.rich ol { margin: 0.3em 0; padding-left: 1.6em; }
+
+.post-text.rich blockquote {
+  margin: 0.5em 0;
+  padding: 6px 12px;
+  background: var(--purple-soft);
+  border-left: 4px solid var(--purple-line);
+}
+
+.post-text.rich hr {
+  height: 0;
+  margin: 0.8em 0;
+  border: 0;
+  border-top: 2px dashed var(--line);
+}
+
+.post-text.rich mark { background: #fff3a8; color: inherit; }
+
+.post-text.rich pre,
+.post-text.rich code,
+.post-text.rich kbd {
+  font-family: inherit;
+  background: var(--sky-soft);
+}
+
+.post-text.rich pre { padding: 8px 10px; white-space: pre-wrap; }
+
+.post-text.rich table { border-collapse: collapse; max-width: 100%; }
+
+.post-text.rich th,
+.post-text.rich td {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+}
+
+.post-text.rich summary { cursor: pointer; color: var(--purple-deep); }
+
+/* 유튜브·스포티파이 퍼온 영상: 칸 너비에 맞춰 줄어들어요 */
+.post-text .rich-video {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  margin: 0.4em 0;
+  border: 0;
+}
+
+.post-text .rich-music {
+  display: block;
+  width: 100%;
+  margin: 0.4em 0;
+  border: 0;
+}
+
+/* 글쓰기 칸 위 꾸미기 단추 */
+.rich-tools { display: grid; gap: 4px; }
+
+.rich-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rich-buttons .mini-btn.is-on {
+  color: #fff;
+  background: var(--purple);
+}
+
+.rich-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.rich-preview {
+  padding: 10px 12px;
+  background: #fff;
+  border: 2px dashed var(--purple-line);
+}
+
+.rich-preview-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: var(--purple);
+}
+
 .empty {
   color: var(--muted);
   margin: 0;
