@@ -1522,6 +1522,7 @@ function renderGuestbook() {
     article.append(head, el('p', 'gb-body', entry.message));
     return article;
   }));
+  if (entries.length === 0) $('gb-list').append(el('p', 'empty', '아직 방명록이 없어요. 첫 한 줄을 남겨 주세요 ^_^'));
 }
 
 $('gb-form').addEventListener('submit', async (event) => {
