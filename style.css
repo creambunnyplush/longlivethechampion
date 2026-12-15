@@ -2699,6 +2699,7 @@ body.editing .bgm-add.owner-only { display: grid; }
 
 .clicker-toy {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);  /* 칸 크기가 정해져 있어서, 그림이 칸보다 크면 비율 그대로 줄어들어요 */
   place-items: center;
   width: 100%;
   height: 100%;
@@ -3401,23 +3402,19 @@ body.editing .window-body { height: clamp(520px, calc(100vh - 180px), 740px); }
   }
   .bgm-list { flex: 0 1 auto; min-height: 0; max-height: 54px; }
 
-  /* 클리커: 남는 높이만큼 그림 칸이 커지고(그림 비율 그대로), 모자라면 작아져요.
-     창 너비만큼 다 커진 뒤에도 자리가 남으면 위아래 가운데에 놓여요 */
-  .clicker-body {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    container-type: inline-size;
-  }
+  /* 클리커: 그림 칸(네모)이 창 안 남는 자리를 위아래·양옆 빈틈 없이 꽉 채워요.
+     그림은 칸 안에서 비율 그대로 가운데에 놓이고, 남는 곳은 칸 바탕이에요.
+     자리가 모자라면 칸이 작아져요 */
+  .clicker-body { display: flex; flex-direction: column; }
   .clicker-body > * { flex: none; }
   .clicker-body > .clicker-stage {
     flex: 1 1 186px;
-    align-self: center;
-    width: auto;
-    max-width: 100%;
-    max-height: min(calc(100cqi / var(--ratio, 1)), var(--stage-max));
+    width: 100%;
+    max-width: none;
+    aspect-ratio: auto;
     min-height: 66px;
   }
+  .clicker-default { max-height: 100%; }  /* 칸이 납작해져도 기본 말랑이가 잘리지 않게 */
 }
 
 /* 세로가 짧은 넓은 화면: 디데이는 가장 가까운 기념일 하나만 */
