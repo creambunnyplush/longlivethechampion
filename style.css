@@ -2413,6 +2413,7 @@ button.ns-photo { cursor: zoom-in; }
 
 .bgm-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);  /* 긴 곡 이름은 옆으로 늘어나지 않고 … 으로 줄여요 */
   gap: 2px;
   max-height: 176px;
   margin: 0;
@@ -3380,31 +3381,41 @@ body.editing .window-body { height: clamp(520px, calc(100vh - 180px), 740px); }
     min-height: 0;
   }
 
-  /* 모자라면 클리커가 먼저(4배 더) 줄고, 남으면 BGM 목록이 늘어나요.
-     BGM은 곡이 한 줄은 보이게, 클리커는 그림이 너무 작아지지 않게 최소 높이를 둬요 */
-  .side-stack > .bgm-window { flex: 1 1 auto; min-height: 264px; }
+  /* 세 창 비율은 BGM 곡이 아무리 많아져도 그대로예요:
+     BGM 플레이리스트는 두 줄 높이로 고정(넘치면 목록 안에서 스크롤), 디데이는 그대로,
+     남는 높이는 클리커가 가져가서 그림 칸이 크게 보여요.
+     자리가 모자라면 클리커가 먼저(4배 더) 줄고, BGM은 곡이 한 줄은 보이게,
+     클리커는 그림이 너무 작아지지 않게 최소 높이를 둬요 */
+  .side-stack > .bgm-window { flex: 0 1 auto; min-height: 264px; }
   .side-stack > .dday-window { flex: none; }
-  .side-stack > .clicker-window { flex: 0 4 auto; min-height: 166px; }
+  .side-stack > .clicker-window { flex: 1 4 auto; min-height: 166px; }
 
-  /* BGM: 플레이리스트 목록이 남는 높이를 채우고, 넘치면 목록 안에서 스크롤 */
+  /* BGM: 플레이리스트는 곡 두 줄(한 줄 26px + 사이 2px)만 보이고, 나머지는 목록 안에서 스크롤 */
   .bgm-body { display: flex; flex-direction: column; }
   .bgm-body > * { flex: none; }
   .bgm-body > .bgm-playlist {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-height: 0;
     display: flex;
     flex-direction: column;
   }
-  .bgm-list { flex: 1 1 auto; min-height: 0; max-height: none; }
+  .bgm-list { flex: 0 1 auto; min-height: 0; max-height: 54px; }
 
-  /* 클리커: 자리가 모자라면 그림 칸이 정사각형을 유지한 채 작아져요 */
-  .clicker-body { display: flex; flex-direction: column; }
+  /* 클리커: 남는 높이만큼 그림 칸이 커지고(그림 비율 그대로), 모자라면 작아져요.
+     창 너비만큼 다 커진 뒤에도 자리가 남으면 위아래 가운데에 놓여요 */
+  .clicker-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    container-type: inline-size;
+  }
   .clicker-body > * { flex: none; }
   .clicker-body > .clicker-stage {
     flex: 1 1 186px;
     align-self: center;
     width: auto;
     max-width: 100%;
+    max-height: min(calc(100cqi / var(--ratio, 1)), var(--stage-max));
     min-height: 66px;
   }
 }

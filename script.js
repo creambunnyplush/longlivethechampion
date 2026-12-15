@@ -2669,15 +2669,18 @@ async function settingImageRow({ box, label, empty, size }) {
 
   const tools = el('div', 'item-tools my-banner-edit');
   tools.append(button(id ? `${label} 바꾸기` : `${label} 올리기`, 'mini-btn', () => fileInput.click()));
-  if (id) {
-    tools.append(confirmButton('지우기', 'mini-btn danger', '정말 지울까요?', async () => {
-      const old = state[box].image;
-      state[box].image = null;
-      if (await saveNow(box)) Store.removePhoto(old);
-      else state[box].image = old;
-      afterSettingImage(box);
-    }));
-  }
+  // 지우기는 늘 옆에 있어요 (그림이 없을 때는 흐리게 꺼져 있어요)
+  const remove = confirmButton('지우기', 'mini-btn danger', '정말 지울까요?', async () => {
+    const old = state[box].image;
+    if (!old) return;
+    state[box].image = null;
+    if (await saveNow(box)) Store.removePhoto(old);
+    else state[box].image = old;
+    afterSettingImage(box);
+  });
+  remove.disabled = !id;
+  if (!id) remove.title = `지울 ${label}이 없어요`;
+  tools.append(remove);
   info.append(el('p', 'intro-row-title', label), tools);
 
   // 배경 그림: 까는 방식 고르기 (꽉 채우기 / 바둑판처럼 반복)
