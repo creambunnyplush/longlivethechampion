@@ -60,6 +60,7 @@ const DEFAULTS = {
     ],
   },
   intro: { image: null, text: '♥ click to enter ♥' },  // 처음 들어올 때 뜨는 인트로 화면
+  background: { image: null, fit: 'cover' },  // 홈페이지 전체 배경 그림 (사진 id), fit: cover(꽉 채우기) · tile(바둑판 반복)
   myBanner: null,                          // 친구들이 가져가는 내 배너 (사진 id)
   myBannerText: '가져가서 링크해 주세요 ♥',  // 내 배너 밑 소개 문구
   banners: [],                             // 홈 아래 링크 배너 [{ id, image(사진 id), link, name }]
@@ -2582,28 +2583,57 @@ intro.addEventListener('keydown', (event) => {
   }
 });
 
-// 꾸미기 모드: 홈 맨 아래 "INTRO" 칸에서 이미지 · 문구 정하기
-async function renderIntroSetting() {
-  const sec = $('intro-setting');
-  const box = $('intro-edit');
-  sec.hidden = !editing;
-  box.replaceChildren();
-  if (!editing) return;
+/* ---------- 9-3. 홈페이지 배경 그림 ----------
+   주인장이 올린 그림을 홈페이지 전체 배경으로 깔아요 (인트로 화면 바탕도 같이).
+   꽉 채우기(큰 사진) · 바둑판처럼 반복(작은 무늬) 중에 골라요. 지우면 원래 하늘 배경으로 돌아가요.
+   (그림은 style.css의 body.has-bg-image 가 깔아요) */
 
-  const id = state.intro.image;
+const BG_FITS = [['cover', '꽉 채우기'], ['tile', '바둑판처럼 반복']];
+
+async function applyBackground() {
+  const { image, fit } = state.background;
+  const body = document.body;
+  if (!image) {
+    body.classList.remove('has-bg-image', 'bg-tile');
+    body.style.removeProperty('--bg-image');
+    return;
+  }
+  const url = await Store.photoURL(image);
+  if (state.background.image !== image) return;  // 그 사이에 바뀌었으면 그만
+  body.style.setProperty('--bg-image', `url("${url}")`);
+  body.classList.add('has-bg-image');
+  body.classList.toggle('bg-tile', fit === 'tile');
+}
+
+// 꾸미기 모드: 홈 맨 아래 "INTRO · BACKGROUND" 칸에서 가운데 그림 · 배경 그림 · 문구 정하기
+const SETTING_IMAGES = [
+  { box: 'intro', label: '가운데 그림', empty: '인트로 없음', size: 1600 },      // 인트로 화면 액자에 담겨 가운데에 떠요
+  { box: 'background', label: '배경 그림', empty: '기본 배경', size: 2400 },    // 홈페이지 전체 배경 (큰 화면에서도 또렷하게 조금 크게)
+];
+let introSettingTurn = 0;  // 그리는 도중에 다시 그리기 시작하면 앞의 것은 그만둬요
+
+// 그림을 바꾸거나 지운 뒤: 배경이면 화면에 바로 깔고, 설정 칸을 다시 그려요
+function afterSettingImage(box) {
+  if (box === 'background') applyBackground();
+  renderIntroSetting();
+}
+
+// 그림 한 줄: 작은 미리보기 + 올리기 · 바꾸기 · 지우기
+async function settingImageRow({ box, label, empty, size }) {
+  const id = state[box].image;
+  const row = el('div', 'my-banner');
   const preview = el('div', 'banner-preview my-banner-img intro-preview');
   const info = el('div', 'my-banner-info');
-  box.append(preview, info);
+  row.append(preview, info);
 
   if (id) {
     const img = el('img', 'banner-img');
     img.src = await Store.photoURL(id);
-    if (state.intro.image !== id || !editing) return;  // 그 사이에 바뀌었으면 그만
-    img.alt = '인트로 이미지';
+    img.alt = label;
     preview.append(img);
   } else {
     preview.classList.add('is-empty');
-    preview.textContent = '인트로 없음';
+    preview.textContent = empty;
   }
 
   const fileInput = el('input');
@@ -2617,26 +2647,81 @@ async function renderIntroSetting() {
     const file = fileInput.files[0];
     fileInput.value = '';
     if (!file) return;
-    status.textContent = '인트로 이미지 올리는 중…';
+    status.textContent = `${label} 올리는 중…`;
     let image;
     try {
-      image = await uploadSmall(file, 1600, true);  // 큰 사진은 1600px로 줄여요 (GIF는 그대로 움직여요)
+      image = await uploadSmall(file, size, true);  // 큰 사진은 줄여요 (작은 무늬·GIF는 그대로)
     } catch (error) {
       status.textContent = error.message;
       return;
     }
-    const old = state.intro.image;
-    state.intro.image = image;
-    if (await saveNow('intro')) {
+    const old = state[box].image;
+    state[box].image = image;
+    if (await saveNow(box)) {
       if (old) Store.removePhoto(old);
-      renderIntroSetting();
+      afterSettingImage(box);
     } else {
-      state.intro.image = old;
+      state[box].image = old;
       Store.removePhoto(image);
       status.textContent = '저장하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.';
     }
   });
 
+  const tools = el('div', 'item-tools my-banner-edit');
+  tools.append(button(id ? `${label} 바꾸기` : `${label} 올리기`, 'mini-btn', () => fileInput.click()));
+  if (id) {
+    tools.append(confirmButton('지우기', 'mini-btn danger', '정말 지울까요?', async () => {
+      const old = state[box].image;
+      state[box].image = null;
+      if (await saveNow(box)) Store.removePhoto(old);
+      else state[box].image = old;
+      afterSettingImage(box);
+    }));
+  }
+  info.append(el('p', 'intro-row-title', label), tools);
+
+  // 배경 그림: 까는 방식 고르기 (꽉 채우기 / 바둑판처럼 반복)
+  if (box === 'background') {
+    if (id) {
+      const fits = el('div', 'bg-fits');
+      fits.setAttribute('role', 'group');
+      fits.setAttribute('aria-label', '배경 까는 방식');
+      BG_FITS.forEach(([value, name]) => {
+        const b = button(name, 'mini-btn clicker-chip', async () => {
+          if (state.background.fit === value) return;
+          state.background.fit = value;
+          applyBackground();
+          renderIntroSetting();
+          await saveNow('background');
+        });
+        b.setAttribute('aria-pressed', String(state.background.fit === value));
+        fits.append(b);
+      });
+      info.append(fits);
+    }
+    info.append(el('p', 'banner-tip', id
+      ? '홈페이지 전체 배경이에요 (인트로 화면 바탕도 같이). 사진은 [꽉 채우기], 작은 무늬 그림은 [바둑판처럼 반복]이 잘 어울려요.'
+      : '올리면 홈페이지 전체 배경이 이 그림으로 바뀌어요 (인트로 화면 바탕도 같이). 지우면 원래 하늘 배경으로 돌아가요.'));
+  }
+
+  info.append(status, fileInput);
+  return row;
+}
+
+async function renderIntroSetting() {
+  const sec = $('intro-setting');
+  const box = $('intro-edit');
+  const turn = ++introSettingTurn;
+  sec.hidden = !editing;
+  if (!editing) {
+    box.replaceChildren();
+    return;
+  }
+
+  const rows = await Promise.all(SETTING_IMAGES.map(settingImageRow));
+  if (turn !== introSettingTurn || !editing) return;  // 그 사이에 바뀌었으면 그만
+
+  const has = !!state.intro.image;
   const textField = textInput(state.intro.text, '인트로 문구 (예: ♥ click to enter ♥)', (value) => {
     state.intro.text = value;
     saveLater('intro');
@@ -2644,30 +2729,18 @@ async function renderIntroSetting() {
   textField.maxLength = 40;
   textField.setAttribute('aria-label', '인트로 문구');
 
+  const foot = el('div', 'my-banner-info');
   const tools = el('div', 'item-tools my-banner-edit');
-  tools.append(button(id ? '이미지 바꾸기' : '인트로 이미지 올리기', 'mini-btn', () => fileInput.click()));
-  if (id) {
-    tools.append(
-      button('미리보기', 'mini-btn', () => openIntro()),
-      confirmButton('지우기', 'mini-btn danger', '정말 지울까요?', async () => {
-        const old = state.intro.image;
-        state.intro.image = null;
-        if (await saveNow('intro')) Store.removePhoto(old);
-        else state.intro.image = old;
-        renderIntroSetting();
-      }),
-    );
-  }
-
-  info.append(
-    tools,
+  if (has) tools.append(button('인트로 미리보기', 'mini-btn', () => openIntro()));
+  foot.append(
+    el('p', 'intro-row-title', '문구'),
     textField,
-    status,
-    fileInput,
-    el('p', 'banner-tip', id
-      ? '주소창에 longlivethechampion.my 만 치고 들어오면 이 화면이 먼저 떠요. 누르면 홈으로 들어가요.'
-      : '이미지를 올리면, 처음 들어올 때 그 이미지가 먼저 뜨고 누르면 홈으로 들어가요. 움직이는 GIF도 돼요.'),
+    tools,
+    el('p', 'banner-tip', has
+      ? '주소창에 longlivethechampion.my 만 치고 들어오면 인트로 화면이 먼저 떠요. 누르면 홈으로 들어가요.'
+      : '가운데 그림을 올리면, 처음 들어올 때 그 그림이 먼저 뜨고 누르면 홈으로 들어가요. 움직이는 GIF도 돼요.'),
   );
+  box.replaceChildren(...rows, foot);
 }
 
 // 사진 크게 보기
@@ -5056,6 +5129,9 @@ async function init() {
   if (typeof state.clicker.image !== 'string') state.clicker.image = null;
   if (typeof state.intro.image !== 'string') state.intro.image = null;
   if (typeof state.intro.text !== 'string') state.intro.text = DEFAULTS.intro.text;
+  if (typeof state.background.image !== 'string') state.background.image = null;
+  if (state.background.fit !== 'tile') state.background.fit = 'cover';
+  applyBackground();
   normalizeNostalgia();
   normalizeCalendar();
   state.guestbook = [];

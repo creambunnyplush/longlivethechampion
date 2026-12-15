@@ -40,6 +40,23 @@ body {
     linear-gradient(180deg, #9ad7f5 0%, #d6effb 55%, #f2fbff 100%) fixed;
 }
 
+/* 주인장이 고른 배경 그림 (꾸미기 모드 → 홈 맨 아래 INTRO · BACKGROUND)
+   화면에 붙어 있는 층으로 깔아서, 스크롤해도 배경은 그대로예요 (휴대폰에서도) */
+body.has-bg-image::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--bg-image) center / cover no-repeat, #9ad7f5;
+  pointer-events: none;
+}
+
+body.has-bg-image.bg-tile::before { background: var(--bg-image) 0 0 repeat, #9ad7f5; }
+
+/* 인트로 화면 바탕도 같은 그림 */
+body.has-bg-image .intro { background: var(--bg-image) center / cover no-repeat, #9ad7f5; }
+body.has-bg-image.bg-tile .intro { background: var(--bg-image) 0 0 repeat, #9ad7f5; }
+
 h1, h2, h3 {
   font-family: 'Galmuri11', sans-serif;
   font-weight: 700;
@@ -1206,9 +1223,28 @@ a.mini-btn {
   margin-top: 0;
 }
 
-/* 인트로 설정 미리보기 (꾸미기 모드) */
+/* 인트로 · 배경 설정 (꾸미기 모드): 가운데 그림 줄 · 배경 그림 줄 · 문구 */
+.intro-edit {
+  display: grid;
+  gap: 14px;
+}
+
+.intro-row-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--purple);
+}
+
 .banner-preview.intro-preview { max-width: min(100%, 220px); }
 .banner-preview.intro-preview .banner-img { max-height: 120px; }
+
+/* 배경 까는 방식 고르기 (고른 쪽은 보라, 모양은 클릭 미 소리 단추와 같아요) */
+.bg-fits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 
 /* 꾸미기 모드: 배너 고치기 · 새 배너 걸기 */
 body.editing .banner-list {
@@ -3594,6 +3630,13 @@ body:has(.intro:not([hidden])) { overflow: hidden; }
 }
 
 .intro-text[hidden] { display: none; }
+
+/* 배경 그림이 깔려 있으면 문구 뒤에 옅은 흰 종이를 대서 어두운 사진 위에서도 잘 읽혀요 */
+body.has-bg-image .intro-text {
+  padding: 1px 8px;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 2px var(--purple-line);
+}
 
 @keyframes intro-blink {
   50% { opacity: 0; }
