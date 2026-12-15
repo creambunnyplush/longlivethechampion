@@ -65,6 +65,7 @@ const DEFAULTS = {
   banners: [],                             // 홈 아래 링크 배너 [{ id, image(사진 id), link, name }]
   bgm: { tracks: [] },                     // 유튜브 플레이리스트 [{ id, videoId, title, artist }]
   dday: { left: '', right: '', date: '' }, // 하트 왼쪽·오른쪽 이름, date: 'YYYY-MM-DD' (사귄 날)
+  calendar: [],                            // 달력 일정 [{ id, date, end, time, title, memo, color, yearly }]
   clicker: { image: null, sound: 'slime' },
 };
 // (방명록은 따로 된 표에 저장돼서 여기 없어요)
@@ -1432,7 +1433,7 @@ const contentPanel = document.querySelector('.content-panel');
 // 창 위 주소창에 보이는 이름
 const ADDRESS = {
   home: 'home', profile: 'profile', nostalgia: 'nostalgiaseeker', diary: 'diary',
-  photos: 'album', board: 'board', guestbook: 'guestbook',
+  photos: 'album', board: 'board', guestbook: 'guestbook', calendar: 'calendar',
 };
 
 const PAGE_OF = Object.fromEntries(Object.entries(ADDRESS).map(([page, name]) => [name, page]));
@@ -4213,7 +4214,7 @@ $('bgm-add').addEventListener('submit', async (event) => {
 
 /* ---------- 16. 디데이 ----------
    커플 날짜 세는 방식이에요: 사귄 날이 1일, 100일은 사귄 날 + 99일.
-   다가오는 100일 단위 기념일과 주년을 같이 보여 줘요. */
+   50일 단위 기념일과 주년을 모두 계산해서 보여 줘요 (달력에도 같이 표시돼요). */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 let ddayShownDay = null;
@@ -4233,19 +4234,29 @@ function formatDayNumber(ms) {
   return `${d.getUTCFullYear()}.${pad(d.getUTCMonth() + 1)}.${pad(d.getUTCDate())}`;
 }
 
-function ddayMilestones(start, today, days) {
+// from ~ to 사이의 기념일: 50일 단위(50일, 100일, 150일…)와 주년(1주년, 2주년…)
+// 디데이 창과 달력이 같이 써요
+function ddayAnniversaries(start, from, to) {
   const list = [];
-  const hundred = Math.max(1, Math.ceil(days / 100)) * 100;
-  list.push({ label: `${hundred.toLocaleString()}일`, at: start + (hundred - 1) * DAY_MS });
-  const s = new Date(start);
-  for (let k = 1; k < 150; k += 1) {
-    const at = Date.UTC(s.getUTCFullYear() + k, s.getUTCMonth(), s.getUTCDate());
-    if (at >= today) {
-      list.push({ label: `${k}주년`, at });
-      break;
-    }
+  const firstN = Math.max(50, Math.ceil(((from - start) / DAY_MS + 1) / 50) * 50);
+  for (let n = firstN; ; n += 50) {
+    const at = start + (n - 1) * DAY_MS;  // 사귄 날이 1일이니까 N일은 사귄 날 + (N-1)일
+    if (at > to) break;
+    list.push({ label: `${n.toLocaleString()}일`, at, kind: 'days' });
   }
-  return list.sort((a, b) => a.at - b.at);
+  const s = new Date(start);
+  for (let k = 1; k < 200; k += 1) {
+    const at = Date.UTC(s.getUTCFullYear() + k, s.getUTCMonth(), s.getUTCDate());
+    if (at > to) break;
+    if (at >= from) list.push({ label: `${k}주년`, at, kind: 'year' });
+  }
+  return list.sort((a, b) => a.at - b.at || (a.kind === 'year' ? -1 : 1));
+}
+
+// 디데이 창에 넣을 기념일 전체: 지난 것부터 적어도 10주년까지 (오늘보다 2년 앞까지는 늘 있어요)
+function ddayMilestones(start, today) {
+  const tenYears = Date.UTC(new Date(start).getUTCFullYear() + 10, new Date(start).getUTCMonth(), new Date(start).getUTCDate());
+  return ddayAnniversaries(start, start, Math.max(tenYears, today + 730 * DAY_MS));
 }
 
 // 픽셀 하트: 왼쪽 반은 보라, 오른쪽 반은 하늘 (고정된 그림이라 안전해요)
@@ -4305,18 +4316,31 @@ function fillDdayView(view) {
   num.append(el('span', 'dday-n', days.toLocaleString()), el('span', 'dday-unit', '일째'));
   view.append(num, el('p', 'dday-since', `since ${formatDayNumber(start)}`));
 
+  // 기념일 전체 목록: 창 안에서 위아래로 넘겨 볼 수 있고, 다음에 올 기념일이 맨 위에 보여요
   const list = el('ul', 'dday-list');
-  ddayMilestones(start, today, days).forEach((m) => {
+  list.tabIndex = 0;
+  list.setAttribute('aria-label', '기념일 목록 (50일·주년)');
+  let next = null;
+  ddayMilestones(start, today).forEach((m) => {
     const left = Math.round((m.at - today) / DAY_MS);
-    const li = el('li', left === 0 ? 'is-today' : '');
+    const li = el('li', left === 0 ? 'is-today' : left < 0 ? 'is-past' : '');
+    if (m.kind === 'year') li.classList.add('is-year');
+    if (!next && left >= 0) {
+      next = li;
+      li.classList.add('is-next');
+    }
     li.append(
       el('span', 'dday-m-label', m.label),
       el('span', 'dday-m-date', formatDayNumber(m.at)),
-      el('span', 'dday-m-left', left === 0 ? '오늘 ♥' : `D-${left}`),
+      el('span', 'dday-m-left', left === 0 ? '오늘 ♥' : left < 0 ? '✓' : `D-${left}`),
     );
     list.append(li);
   });
   view.append(list);
+  // 화면에 붙은 다음에 다음 기념일로 목록을 넘겨 둬요
+  requestAnimationFrame(() => {
+    if (next && list.isConnected) list.scrollTop = next.offsetTop - list.offsetTop - list.clientTop;
+  });
 }
 
 function renderDday() {
@@ -4347,6 +4371,7 @@ function renderDday() {
       state.dday.date = date.value;
       saveNow('dday');
       fillDdayView(view);
+      renderCalendar();  // 달력의 ♥ 기념일도 새 날짜로
     });
     const fields = el('div', 'dday-fields');
     fields.append(names, field('사귄 날 (이날이 1일)', date));
@@ -4357,10 +4382,295 @@ function renderDday() {
   box.append(view);
 }
 
-// 자정이 지나면 날짜를 새로 세요
+// 자정이 지나면 날짜를 새로 세요 (달력의 '오늘' 표시도)
 setInterval(() => {
-  if (ddayShownDay !== null && todayNumber() !== ddayShownDay && !editing) renderDday();
+  if (ddayShownDay !== null && todayNumber() !== ddayShownDay && !editing) {
+    renderDday();
+    renderCalendar();
+  }
 }, 60 * 1000);
+
+
+/* ---------- 16-1. 달력 (…/#calendar) ----------
+   주인장이 넣은 일정과 디데이 기념일(♥)을 한 달씩 보여 줘요.
+   날짜를 누르면 아래에 그날 일정이 나오고, 주인장은 거기서 일정을 넣고 고치고 지울 수 있어요. */
+
+const CAL_COLORS = [['purple', '보라'], ['sky', '하늘'], ['pink', '분홍'], ['green', '초록'], ['orange', '주황']];
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+let calYear = null;
+let calMonth = null;     // 0~11
+let calSelected = null;  // 고른 날 'YYYY-MM-DD'
+let calEditId = null;    // null · 'new' · 고치는 일정 id
+
+const isoOf = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+const isoOfDayNumber = (ms) => {
+  const d = new Date(ms);
+  return isoOf(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+};
+
+// 저장된 일정을 한 번 다듬어요 (이상한 값이 섞여 있어도 달력이 깨지지 않게)
+function normalizeCalendar() {
+  state.calendar = state.calendar
+    .filter((e) => e && typeof e === 'object' && ISO_DAY.test(e.date))
+    .map((e) => ({
+      id: typeof e.id === 'string' && e.id ? e.id : uid(),
+      date: e.date,
+      end: ISO_DAY.test(e.end || '') && e.end > e.date ? e.end : '',
+      time: /^\d{2}:\d{2}$/.test(e.time || '') ? e.time : '',
+      title: typeof e.title === 'string' ? e.title : '',
+      memo: typeof e.memo === 'string' ? e.memo : '',
+      color: CAL_COLORS.some(([c]) => c === e.color) ? e.color : 'purple',
+      yearly: e.yearly === true,
+    }));
+}
+
+// 그날 일정 (여러 날 일정 · 매년 반복 포함), 시간 순
+function eventsOn(iso) {
+  return state.calendar.filter((e) => {
+    if (iso < e.date) return false;
+    if (!e.yearly) return iso <= (e.end || e.date);
+    const md = iso.slice(5);
+    const from = e.date.slice(5);
+    const to = (e.end || e.date).slice(5);
+    return from <= to ? md >= from && md <= to : md >= from || md <= to;
+  }).sort((a, b) => (a.time || '').localeCompare(b.time || '') || a.title.localeCompare(b.title));
+}
+
+// 디데이 기념일: 날짜 → ['300일', '1주년'…]
+function anniversariesIn(fromIso, toIso) {
+  const map = new Map();
+  const date = state.dday.date;
+  if (!ISO_DAY.test(date || '')) return map;
+  const start = dayNumber(date);
+  const add = (iso, label) => {
+    if (!map.has(iso)) map.set(iso, []);
+    map.get(iso).push(label);
+  };
+  const from = dayNumber(fromIso);
+  const to = dayNumber(toIso);
+  if (start >= from && start <= to) add(date, '1일 (시작한 날)');
+  ddayAnniversaries(start, from, to).forEach((m) => add(isoOfDayNumber(m.at), m.label));
+  return map;
+}
+
+function calGoTo(iso) {
+  const [y, m] = iso.split('-').map(Number);
+  calYear = y;
+  calMonth = m - 1;
+}
+
+function calMove(step) {
+  const d = new Date(calYear, calMonth + step, 1);
+  calYear = d.getFullYear();
+  calMonth = d.getMonth();
+  renderCalendar();
+}
+
+function renderCalendar() {
+  const today = todayISO();
+  if (calYear === null) calGoTo(today);
+  if (!calSelected) calSelected = today;
+  if (calEditId && calEditId !== 'new' && !state.calendar.some((e) => e.id === calEditId)) calEditId = null;
+  $('cal-month').textContent = `${calYear}년 ${calMonth + 1}월`;
+
+  // 1일이 있는 주의 일요일부터, 마지막 날이 있는 주의 토요일까지
+  const offset = new Date(calYear, calMonth, 1).getDay();
+  const daysIn = new Date(calYear, calMonth + 1, 0).getDate();
+  const total = Math.ceil((offset + daysIn) / 7) * 7;
+  const cells = Array.from({ length: total }, (_, i) => new Date(calYear, calMonth, 1 - offset + i));
+  const isos = cells.map((d) => isoOf(d.getFullYear(), d.getMonth(), d.getDate()));
+  const annis = anniversariesIn(isos[0], isos[isos.length - 1]);
+
+  const head = WEEKDAYS.map((w, i) => el('span', `cal-wd${i === 0 ? ' is-sun' : i === 6 ? ' is-sat' : ''}`, w));
+  const days = cells.map((d, i) => {
+    const iso = isos[i];
+    const items = [
+      ...(annis.get(iso) || []).map((label) => ({ text: `♥ ${label}`, cls: 'is-anni' })),
+      ...eventsOn(iso).map((e) => ({ text: e.title || '(제목 없음)', cls: `c-${e.color}` })),
+    ];
+    const cell = button('', 'cal-cell', () => {
+      calSelected = iso;
+      calEditId = null;
+      if (d.getMonth() !== calMonth) calGoTo(iso);  // 옆 달 날짜를 누르면 그 달로 넘어가요
+      renderCalendar();
+    });
+    if (d.getMonth() !== calMonth) cell.classList.add('is-other');
+    if (d.getDay() === 0) cell.classList.add('is-sun');
+    if (d.getDay() === 6) cell.classList.add('is-sat');
+    if (iso === today) cell.classList.add('is-today');
+    if (iso === calSelected) cell.classList.add('is-selected');
+    cell.setAttribute('aria-pressed', String(iso === calSelected));
+    cell.setAttribute('aria-label', `${d.getMonth() + 1}월 ${d.getDate()}일${iso === today ? ' 오늘' : ''}${items.length ? `, ${items.map((it) => it.text).join(', ')}` : ''}`);
+
+    const chips = el('span', 'cal-chips');
+    items.slice(0, 3).forEach((it) => chips.append(el('span', `cal-chip ${it.cls}`, it.text)));
+    if (items.length > 3) chips.append(el('span', 'cal-more', `+${items.length - 3}`));
+    cell.append(el('span', 'cal-num', String(d.getDate())), chips);
+    return cell;
+  });
+
+  $('cal-grid').replaceChildren(...head, ...days);
+  renderCalDay();
+}
+
+// 고른 날의 일정 (아래 칸)
+function renderCalDay() {
+  const box = $('cal-day');
+  const iso = calSelected;
+  const [y, m, d] = iso.split('-').map(Number);
+
+  const head = el('div', 'cal-day-head');
+  head.append(el('h3', 'cal-day-title', `${y}년 ${m}월 ${d}일 ${WEEKDAYS[new Date(y, m - 1, d).getDay()]}요일`));
+  if (iso === todayISO()) head.append(el('span', 'cal-day-badge', 'TODAY'));
+  if (canWrite() && calEditId !== 'new') {
+    head.append(button('+ 일정 넣기', 'mini-btn cal-add', () => { calEditId = 'new'; renderCalDay(); }));
+  }
+
+  const list = el('ul', 'cal-events');
+  const { left, right } = state.dday;
+  (anniversariesIn(iso, iso).get(iso) || []).forEach((label) => {
+    const li = el('li', 'cal-event is-anni');
+    const top = el('div', 'cal-event-top');
+    top.append(el('strong', 'cal-event-title', `♥ ${label}`));
+    if (left || right) top.append(el('span', 'cal-event-sub', `${left} ♥ ${right}`.trim()));
+    li.append(top);
+    list.append(li);
+  });
+
+  eventsOn(iso).forEach((e) => {
+    if (e.id === calEditId) {
+      const li = el('li', 'cal-event-editing');
+      li.append(calEventForm(e));
+      list.append(li);
+      return;
+    }
+    const li = el('li', `cal-event c-${e.color}`);
+    const top = el('div', 'cal-event-top');
+    if (e.time) top.append(el('span', 'cal-event-time', e.time));
+    top.append(el('strong', 'cal-event-title', e.title || '(제목 없음)'));
+    const sub = [];
+    if (e.end) sub.push(`${formatShort(e.date)} ~ ${formatShort(e.end)}`);
+    if (e.yearly) sub.push('매년');
+    if (sub.length) top.append(el('span', 'cal-event-sub', sub.join(' · ')));
+    li.append(top);
+    if (e.memo) li.append(el('p', 'cal-event-memo free-text', e.memo));
+    if (canWrite()) {
+      const tools = el('div', 'item-tools');
+      tools.append(
+        button('수정', 'mini-btn', () => { calEditId = e.id; renderCalDay(); }),
+        confirmButton('삭제', 'mini-btn danger', '정말 삭제?', () => {
+          state.calendar = state.calendar.filter((x) => x.id !== e.id);
+          saveNow('calendar');
+          renderCalendar();
+        }),
+      );
+      li.append(tools);
+    }
+    list.append(li);
+  });
+
+  const parts = [head];
+  if (list.children.length) parts.push(list);
+  else if (calEditId !== 'new') parts.push(el('p', 'empty', '일정이 없어요.'));
+  if (canWrite() && calEditId === 'new') parts.push(calEventForm(null));
+  box.replaceChildren(...parts);
+}
+
+// 일정 넣기 · 고치기 칸
+function calEventForm(existing) {
+  const form = el('form', 'cal-form');
+
+  const title = textInput(existing?.title || '', '예: 크림 생일, 여행 가는 날', () => {});
+  title.required = true;
+  title.maxLength = 60;
+
+  const dateInput = (value) => {
+    const input = el('input', 'edit-input');
+    input.type = 'date';
+    input.value = value;
+    return input;
+  };
+  const date = dateInput(existing?.date || calSelected);
+  date.required = true;
+  const end = dateInput(existing?.end || '');
+  end.min = date.value;
+  date.addEventListener('change', () => { end.min = date.value; });
+  const time = el('input', 'edit-input');
+  time.type = 'time';
+  time.value = existing?.time || '';
+
+  let color = existing?.color || 'purple';
+  const colors = el('div', 'cal-colors');
+  colors.setAttribute('role', 'group');
+  colors.setAttribute('aria-label', '색');
+  const swatches = CAL_COLORS.map(([c, name]) => {
+    const b = button('', `cal-color c-${c}`, () => {
+      color = c;
+      swatches.forEach((s) => s.setAttribute('aria-pressed', String(s === b)));
+    });
+    b.setAttribute('aria-label', name);
+    b.title = name;
+    b.setAttribute('aria-pressed', String(c === color));
+    return b;
+  });
+  colors.append(...swatches);
+  const colorField = el('div', 'field');
+  colorField.append(el('span', 'field-label', '색'), colors);
+
+  const memo = textArea(existing?.memo || '', '메모 (안 써도 돼요)', () => {}, 2);
+  memo.maxLength = 300;
+
+  const yearlyLabel = el('label', 'cal-check');
+  const yearly = el('input');
+  yearly.type = 'checkbox';
+  yearly.checked = !!existing?.yearly;
+  yearlyLabel.append(yearly, el('span', '', '매년 반복 (생일·기념일)'));
+
+  const row = el('div', 'cal-form-row');
+  row.append(field('날짜', date), field('끝나는 날 (여러 날이면)', end), field('시간 (안 써도 돼요)', time));
+
+  const actions = el('div', 'form-actions');
+  const submit = el('button', 'btn', existing ? '고치기' : '넣기');
+  submit.type = 'submit';
+  actions.append(button('취소', 'mini-btn', () => { calEditId = null; renderCalDay(); }), submit);
+
+  form.append(field('일정', title), row, colorField, field('메모', memo), yearlyLabel, actions);
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!title.value.trim() || !ISO_DAY.test(date.value)) return;
+    const data = {
+      title: title.value.trim(),
+      date: date.value,
+      end: ISO_DAY.test(end.value) && end.value > date.value ? end.value : '',
+      time: time.value,
+      memo: memo.value.trim(),
+      color,
+      yearly: yearly.checked,
+    };
+    if (existing) Object.assign(existing, data);
+    else state.calendar.push({ id: uid(), ...data });
+    saveNow('calendar');
+    calEditId = null;
+    calSelected = data.date;
+    calGoTo(data.date);
+    renderCalendar();
+  });
+
+  setTimeout(() => title.focus(), 0);
+  return form;
+}
+
+$('cal-prev').addEventListener('click', () => calMove(-1));
+$('cal-next').addEventListener('click', () => calMove(1));
+$('cal-today').addEventListener('click', () => {
+  calSelected = todayISO();
+  calEditId = null;
+  calGoTo(calSelected);
+  renderCalendar();
+});
 
 
 /* ---------- 17. 말랑 클리커 ----------
@@ -4701,6 +5011,7 @@ function renderAll() {
   renderBanners();
   renderBoard();
   renderGuestbook();
+  renderCalendar();
   renderBgm();
   renderDday();
   renderClicker();
@@ -4746,6 +5057,7 @@ async function init() {
   if (typeof state.intro.image !== 'string') state.intro.image = null;
   if (typeof state.intro.text !== 'string') state.intro.text = DEFAULTS.intro.text;
   normalizeNostalgia();
+  normalizeCalendar();
   state.guestbook = [];
 
   // 주소 뒤에 # 없이 들어왔으면 인트로부터 (이미지가 없으면 바로 홈)

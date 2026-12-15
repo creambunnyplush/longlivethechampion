@@ -241,6 +241,20 @@
           <!-- 손님들이 남긴 글이 여기에 쌓여요 -->
           <div id="gb-list"></div>
         </section>
+
+        <!-- 달력: 주인장이 넣은 일정 + 디데이 기념일 -->
+        <section class="page" id="page-calendar">
+          <h2 class="sec-title">CALENDAR</h2>
+          <div class="cal-head">
+            <button class="mini-btn cal-nav" type="button" id="cal-prev" aria-label="지난달">◀</button>
+            <h3 class="cal-month" id="cal-month" aria-live="polite"></h3>
+            <button class="mini-btn cal-nav" type="button" id="cal-next" aria-label="다음 달">▶</button>
+            <button class="mini-btn cal-today-btn" type="button" id="cal-today">오늘</button>
+          </div>
+          <div class="cal-grid" id="cal-grid"></div>
+          <p class="hint cal-hint">날짜를 누르면 그날 일정을 볼 수 있어요. ♥는 디데이 기념일이에요.</p>
+          <div class="cal-day" id="cal-day"></div>
+        </section>
       </main>
 
       <!-- ---------- 메뉴 탭 (세로) ---------- -->
@@ -252,6 +266,7 @@
         <button class="tab" type="button" data-page="photos" aria-current="false">사진첩</button>
         <button class="tab" type="button" data-page="board" aria-current="false">게시판</button>
         <button class="tab" type="button" data-page="guestbook" aria-current="false">방명록</button>
+        <button class="tab" type="button" data-page="calendar" aria-current="false">달력</button>
       </nav>
     </div>
   </div>
