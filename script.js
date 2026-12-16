@@ -3202,9 +3202,9 @@ function nsCharCard(c, i) {
   return card;
 }
 
-// 말풍선이 떠 있는 시간 (10초 뒤 스르륵 사라져요)
+// 말풍선은 10초 뒤에 0.4초 동안 스르르 흐려지며 사라져요 (다시 누르면 그때부터 10초)
 const NS_QUIP_SHOW_MS = 10000;
-const NS_QUIP_FADE_MS = 280;
+const NS_QUIP_FADE_MS = 400;
 
 // 한마디 말풍선 + 누를 때마다 한마디를 무작위로 골라 띄우는 함수 (방금 나온 말은 바로 다시 안 나와요)
 function nsQuipBubble(c) {
@@ -3215,24 +3215,24 @@ function nsQuipBubble(c) {
   let hideTimer = 0;
   let fadeTimer = 0;
   const say = () => {
+    // 다시 누르면 10초를 처음부터 다시 세요 (흐려지는 도중이어도 바로 또렷하게 다시 떠요)
+    clearTimeout(hideTimer);
+    clearTimeout(fadeTimer);
+    bubble.classList.remove('is-leaving');
     const count = c.lines.length;
     let n = Math.floor(Math.random() * (count - (last >= 0 && count > 1 ? 1 : 0)));
     if (last >= 0 && count > 1 && n >= last) n += 1;
     last = n;
     bubble.textContent = c.lines[n];
     bubble.hidden = false;
-    bubble.classList.remove('is-pop', 'is-out');
+    bubble.classList.remove('is-pop');
     void bubble.offsetWidth;  // 다시 누를 때도 톡 튀어나오게
     bubble.classList.add('is-pop');
-    // 다시 누르면 10초를 처음부터 다시 세요
-    clearTimeout(hideTimer);
-    clearTimeout(fadeTimer);
     hideTimer = setTimeout(() => {
-      bubble.classList.remove('is-pop');
-      bubble.classList.add('is-out');
+      bubble.classList.add('is-leaving');  // 흐려지면서
       fadeTimer = setTimeout(() => {
-        bubble.hidden = true;
-        bubble.classList.remove('is-out');
+        bubble.hidden = true;               // 사라져요
+        bubble.classList.remove('is-leaving', 'is-pop');
       }, NS_QUIP_FADE_MS);
     }, NS_QUIP_SHOW_MS);
   };
