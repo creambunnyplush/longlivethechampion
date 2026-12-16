@@ -3202,7 +3202,7 @@ function nsCharCard(c, i) {
 
 // 캐릭터 한마디: [말 걸기]를 누르면 말풍선에 한마디가 무작위로 떠요 (방금 나온 말은 바로 다시 안 나와요)
 function nsLineTalk(c) {
-  const box = el('div', 'ns-line');
+  const box = el('div', 'ns-quip');  // 대화 줄(.ns-line)과 이름이 겹치지 않게
   const bubble = el('p', 'ns-line-bubble');
   bubble.hidden = true;
   bubble.setAttribute('aria-live', 'polite');

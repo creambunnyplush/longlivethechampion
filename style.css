@@ -3934,7 +3934,7 @@ body.pixel-cursor :is(input:not([type="checkbox"], [type="radio"], [type="file"]
 }
 
 /* ---------- 망향추종: 캐릭터 한마디 (말 걸기 → 말풍선) ---------- */
-.ns-line {
+.ns-quip {  /* 대화 줄(.ns-line)과 다른 이름이에요. 같으면 대화가 가운데 정렬로 바뀌어요 */
   display: grid;
   justify-items: center;
   gap: 8px;
