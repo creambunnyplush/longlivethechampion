@@ -106,7 +106,7 @@
           <div class="side-box-body" id="now-rows"></div>
         </section>
 
-        <p class="side-foot">© 2026 longlivethechampion<br><button class="link-btn" type="button" id="edit-toggle">✎ 주인장 로그인</button><span id="owner-links" hidden> · <button class="link-btn" type="button" id="foot-logout">로그아웃</button></span></p>
+        <p class="side-foot">© 2026 longlivethechampion<br><button class="link-btn" type="button" id="edit-toggle">✎ 주인장 로그인</button><span id="owner-links" hidden> · <button class="link-btn" type="button" id="foot-logout">로그아웃</button></span><span id="effect-toggle-wrap" hidden><br><button class="link-btn" type="button" id="effect-toggle"></button></span></p>
       </aside>
 
       <!-- 다이어리 고리 (꾸미기) -->
@@ -130,6 +130,15 @@
           <div class="box welcome">
             <h2 class="welcome-title">✦ WELCOME ✦</h2>
             <div class="free-text" id="welcome-text"></div>
+          </div>
+
+          <!-- 미니룸: SF 네온 · 마천루 야경 도트 방 (꾸미기 모드에서 벽지·바닥·소품을 바꿔요) -->
+          <div class="miniroom-sec">
+            <h3 class="sec-title">MINI ROOM</h3>
+            <div class="miniroom" id="miniroom">
+              <canvas class="miniroom-canvas" id="miniroom-canvas" role="img" aria-label="미니룸"></canvas>
+            </div>
+            <div class="intro-edit miniroom-edit" id="miniroom-edit"></div>
           </div>
 
           <div class="home-grid">
@@ -159,6 +168,12 @@
           <div class="banner-sec" id="intro-setting" hidden>
             <h3 class="sec-title">INTRO · BACKGROUND (처음 화면 · 배경)</h3>
             <div class="intro-edit" id="intro-edit"></div>
+          </div>
+
+          <!-- 계절 효과 · 마우스 꾸미기 설정 (꾸미기 모드에서만 보여요) -->
+          <div class="banner-sec" id="effect-setting" hidden>
+            <h3 class="sec-title">EFFECT (계절 효과 · 마우스)</h3>
+            <div class="intro-edit" id="effect-edit"></div>
           </div>
         </section>
 
@@ -229,17 +244,42 @@
         <!-- 방명록 -->
         <section class="page" id="page-guestbook">
           <h2 class="sec-title">GUEST BOOK</h2>
+          <!-- 방명록 · 타임캡슐 오가기 -->
+          <div class="gb-switch">
+            <a class="gb-switch-btn" href="#guestbook" aria-current="page">방명록</a>
+            <a class="gb-switch-btn" href="#timecapsule">타임캡슐 편지</a>
+          </div>
           <form class="gb-form" id="gb-form">
             <label class="sr-only" for="gb-writer">이름</label>
             <input id="gb-writer" name="writer" type="text" placeholder="이름" maxlength="20" required>
             <label class="sr-only" for="gb-message">남길 말</label>
             <textarea id="gb-message" name="message" placeholder="한 줄 남겨 주세요 ^_^" maxlength="300" required></textarea>
-            <button class="btn" type="submit">남기기</button>
+            <div class="gb-actions">
+              <!-- 비밀글: 저장소에 비밀글 설정이 되어 있을 때만 보여요 -->
+              <label class="gb-secret" id="gb-secret-wrap" hidden>
+                <input type="checkbox" id="gb-secret" name="secret">
+                <span class="gb-secret-icon" id="gb-secret-icon"></span>
+                <span>비밀글 (주인장만 볼 수 있어요)</span>
+              </label>
+              <button class="btn" type="submit">남기기</button>
+            </div>
             <p class="gb-status" id="gb-status" aria-live="polite"></p>
           </form>
 
           <!-- 손님들이 남긴 글이 여기에 쌓여요 -->
           <div id="gb-list"></div>
+        </section>
+
+        <!-- 타임캡슐 편지 (…/#timecapsule): 정해 둔 날이 돼야 열리는 편지. 메뉴에서는 방명록 탭 안에 있어요 -->
+        <section class="page" id="page-capsule">
+          <h2 class="sec-title">TIME CAPSULE</h2>
+          <div class="gb-switch">
+            <a class="gb-switch-btn" href="#guestbook">방명록</a>
+            <a class="gb-switch-btn" href="#timecapsule" aria-current="page">타임캡슐 편지</a>
+          </div>
+          <p class="hint">정해 둔 날이 돼야 열리는 편지예요. 열리기 전에는 주인장도 못 읽어요.</p>
+          <div id="capsule-form"></div>
+          <div id="capsule-list"></div>
         </section>
 
         <!-- 달력: 주인장이 넣은 일정 + 디데이 기념일 -->
@@ -401,6 +441,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="store.js"></script>
+<script src="miniroom.js"></script>
 <script src="script.js"></script>
 </body>
 </html>

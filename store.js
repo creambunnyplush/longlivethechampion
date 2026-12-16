@@ -4,7 +4,8 @@
    인터넷 저장소 Supabase에 저장해요. 그래서 어느 컴퓨터·휴대폰에서 열어도 같은 내용이 보여요.
      · 글, 목록 같은 내용 → site_data 표 (이름 / 내용)
      · 사진               → photos 창고
-     · 방명록             → guestbook 표
+     · 방명록             → guestbook 표 (비밀글은 주인장에게만 내용이 와요)
+     · 타임캡슐 편지      → capsules 표 (열리는 날 전에는 아무에게도 내용이 안 와요)
      · 댓글               → comments 표 (방명록·사진·게시판 글에 달려요)
      · 방문자 수          → count_visit 함수
      · 주인장 로그인      → Supabase 로그인 기능
@@ -85,27 +86,77 @@ const Store = (() => {
   }
 
   /* ---------- 방명록 ---------- */
+  // 비밀글 설정(supabase/secret-capsule.sql)을 돌렸으면 list_guestbook 함수로 불러와요.
+  //   손님에게는 비밀글 내용이 비어서(null) 오고, 주인장에게만 내용이 와요.
+  // 아직 안 돌렸으면 예전처럼 표에서 바로 불러와요 (그때는 비밀글 칸이 안 보여요)
 
+  let secretReady = false;
+
+  const toEntry = (row) => ({
+    id: row.id, name: row.writer, message: row.message, secret: row.secret === true, createdAt: row.created_at,
+  });
+
+  // 오래된 글부터 차례로 돌려줘요
   async function listGuestbook() {
+    const viaFn = await db.rpc('list_guestbook');
+    if (!viaFn.error && Array.isArray(viaFn.data)) {
+      secretReady = true;
+      return viaFn.data.map(toEntry).reverse();  // 함수는 새 글부터 주니까 뒤집어요
+    }
+    secretReady = false;
     const { data, error } = await db
       .from('guestbook')
       .select('id, writer, message, created_at')
-      .order('created_at', { ascending: true })
+      .order('created_at', { ascending: false })
       .limit(1000);
     if (error) throw error;
-    return data.map((row) => ({
-      id: row.id, name: row.writer, message: row.message, createdAt: row.created_at,
-    }));
+    return data.map(toEntry).reverse();
   }
 
-  async function addGuestbook(name, message) {
-    const { error } = await db.from('guestbook').insert({ writer: name, message });
+  // 비밀글을 쓸 수 있는지 (저장소에 비밀글 설정이 되어 있는지)
+  function canSecret() {
+    return secretReady;
+  }
+
+  async function addGuestbook(name, message, secret = false) {
+    const row = { writer: name, message };
+    if (secret) row.secret = true;
+    const { error } = await db.from('guestbook').insert(row);
     return !error;
   }
 
   async function removeGuestbook(id) {
     const { error } = await db.from('guestbook').delete().eq('id', id);
     return !error;
+  }
+
+  /* ---------- 타임캡슐 편지 ---------- */
+  // 열리는 날 전에는 내용이 비어서(null) 와요. (supabase/secret-capsule.sql 을 돌려야 쓸 수 있어요)
+
+  const toCapsule = (row) => ({
+    id: row.id, name: row.writer, message: row.message, openOn: row.open_on,
+    secret: row.secret === true, byOwner: row.by_owner === true,
+    createdAt: row.created_at, opened: row.opened === true,
+  });
+
+  // 아직 준비가 안 됐으면(함수가 없으면) 오류를 던져요
+  async function listCapsules() {
+    const { data, error } = await db.rpc('list_capsules');
+    if (error) throw error;
+    return data.map(toCapsule);
+  }
+
+  async function addCapsule({ name, message, openOn, secret = false, byOwner = false }) {
+    const { error } = await db.from('capsules').insert({
+      writer: name, message, open_on: openOn, secret, by_owner: byOwner,
+    });
+    return !error;
+  }
+
+  // 정말 지워졌을 때만 true (주인장이 아니면 0개가 지워져요)
+  async function removeCapsule(id) {
+    const { error, count } = await db.from('capsules').delete({ count: 'exact' }).eq('id', id);
+    return !error && count > 0;
   }
 
   /* ---------- 댓글 (방명록 · 사진 · 게시판 글) ---------- */
@@ -187,7 +238,8 @@ const Store = (() => {
   return {
     init, load, save,
     addPhoto, putSiteImage, photoURL, photoDownloadURL, removePhoto,
-    listGuestbook, addGuestbook, removeGuestbook,
+    listGuestbook, canSecret, addGuestbook, removeGuestbook,
+    listCapsules, addCapsule, removeCapsule,
     listComments, addComment, removeComment, removeCommentsFor,
     countVisit,
     isOwner, signIn, signOut,

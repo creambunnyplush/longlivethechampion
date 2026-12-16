@@ -30,8 +30,8 @@ const DEFAULTS = {
   siteIcon: null,  // 사이트 아이콘·링크 미리보기를 어느 프로필 사진으로 만들었는지
   // 망향추종: 캐릭터 두 명, 서사 타임라인, 소중한 물건, 대화
   nsChars: [
-    { id: 'ch-1', photo: null, name: '', title: '', info: '', quote: '', desc: '', keywords: [] },
-    { id: 'ch-2', photo: null, name: '', title: '', info: '', quote: '', desc: '', keywords: [] },
+    { id: 'ch-1', photo: null, name: '', title: '', info: '', quote: '', desc: '', keywords: [], lines: [] },
+    { id: 'ch-2', photo: null, name: '', title: '', info: '', quote: '', desc: '', keywords: [], lines: [] },
   ],
   nsTimeline: [],  // { id, label, title, body }
   nsItems: [],     // { id, photo, name, owner(0·1·null), desc }
@@ -68,6 +68,13 @@ const DEFAULTS = {
   dday: { left: '', right: '', date: '' }, // 하트 왼쪽·오른쪽 이름, date: 'YYYY-MM-DD' (사귄 날)
   calendar: [],                            // 달력 일정 [{ id, date, end, time, title, memo, color, yearly }]
   clicker: { image: null, sound: 'slime' },
+  // 계절 효과 · 마우스 꾸미기
+  //   season: auto(계절 따라) · snow · sakura · bubble · leaf · off
+  //   cursor: pixel(도트 화살표) · normal(원래 화살표)
+  //   click:  hearts(하트 톡) · stars(별 반짝) · off
+  //   trail:  true 이면 마우스를 따라 작은 반짝이가 남아요
+  effects: { season: 'auto', cursor: 'pixel', click: 'hearts', trail: false },
+  miniroom: DEFAULT_ROOM,  // 미니룸 { wall, floor, items: [{ id, type, x, y, flip }] } (miniroom.js)
 };
 // (방명록은 따로 된 표에 저장돼서 여기 없어요)
 
@@ -190,6 +197,53 @@ function moveItem(list, index, direction) {
   if (target < 0 || target >= list.length) return false;
   [list[index], list[target]] = [list[target], list[index]];
   return true;
+}
+
+/* 목록 나누기 (쪽 번호)
+   글이 많아지면 한 쪽에 몇 개씩만 보여 주고, 아래에 « ‹ 1 2 3 › » 단추를 달아요.
+   목록마다 지금 보는 쪽을 기억해 둬요 (글을 열었다가 목록으로 돌아와도 그 쪽 그대로). */
+const PER_PAGE = { guestbook: 10, diary: 7, photos: 16, board: 15, capLocked: 12, capOpened: 6 };
+const pageNo = {};  // 목록 이름 → 지금 보는 쪽 (1부터)
+
+// 지금 쪽에 보일 범위 { page, pages, start, end }
+function pageRange(key, total, per) {
+  const pages = Math.max(1, Math.ceil(total / per));
+  const page = Math.min(Math.max(1, pageNo[key] || 1), pages);
+  pageNo[key] = page;
+  return { page, pages, start: (page - 1) * per, end: page * per };
+}
+
+// 쪽 넘기는 단추 줄 (한 쪽뿐이면 null). 누르면 onGo()로 다시 그리고 목록 맨 위(anchor)로 올라가요
+function pager(key, { page, pages }, onGo, anchor) {
+  if (pages <= 1) return null;
+  const nav = el('nav', 'pager');
+  nav.setAttribute('aria-label', '쪽 넘기기');
+  const go = (n) => {
+    pageNo[key] = n;
+    onGo();
+    anchor?.scrollIntoView({ block: 'start' });
+  };
+  const add = (label, n, off, name) => {
+    const b = button(label, 'mini-btn pager-btn', () => go(n));
+    b.disabled = off;
+    if (name) b.setAttribute('aria-label', name);
+    nav.append(b);
+    return b;
+  };
+  add('«', 1, page === 1, '맨 앞 쪽');
+  add('‹', page - 1, page === 1, '앞 쪽');
+  const first = Math.max(1, Math.min(page - 2, pages - 4));
+  const last = Math.min(pages, first + 4);
+  for (let n = first; n <= last; n += 1) {
+    const b = add(String(n), n, false, `${n}쪽`);
+    if (n === page) {
+      b.setAttribute('aria-current', 'page');
+      b.disabled = true;
+    }
+  }
+  add('›', page + 1, page === pages, '다음 쪽');
+  add('»', pages, page === pages, '맨 뒤 쪽');
+  return nav;
 }
 
 
@@ -691,6 +745,34 @@ const PIXEL_ICONS = {
   ],
 };
 PIXEL_ICONS.redo = PIXEL_ICONS.undo.map((row) => [...row].reverse().join(''));
+// 새 글 N
+PIXEL_ICONS.newN = [
+  '#...#',
+  '##..#',
+  '#.#.#',
+  '#..##',
+  '#...#',
+];
+// 말풍선 (캐릭터 한마디)
+PIXEL_ICONS.talk = [
+  '.#######.',
+  '#########',
+  '##.#.#.##',
+  '#########',
+  '.#######.',
+  '..##.....',
+  '..#......',
+];
+// 자물쇠 (방명록 비밀글 · 타임캡슐)
+PIXEL_ICONS.lock = [
+  '..###..',
+  '.#...#.',
+  '.#...#.',
+  '#######',
+  '###.###',
+  '###.###',
+  '#######',
+];
 
 function pixelIcon(name) {
   const rows = PIXEL_ICONS[name];
@@ -1435,7 +1517,11 @@ const contentPanel = document.querySelector('.content-panel');
 const ADDRESS = {
   home: 'home', profile: 'profile', nostalgia: 'nostalgiaseeker', diary: 'diary',
   photos: 'album', board: 'board', guestbook: 'guestbook', calendar: 'calendar',
+  capsule: 'timecapsule',
 };
+
+// 메뉴 탭이 따로 없는 페이지는 어느 탭에 불을 켤지 (타임캡슐은 방명록 탭 안에 있어요)
+const TAB_OF = { capsule: 'guestbook' };
 
 const PAGE_OF = Object.fromEntries(Object.entries(ADDRESS).map(([page, name]) => [name, page]));
 
@@ -1475,13 +1561,14 @@ function syncAddress() {
 function showPage(name) {
   currentPage = name;
   tabs.forEach((tab) => {
-    tab.setAttribute('aria-current', tab.dataset.page === name ? 'true' : 'false');
+    tab.setAttribute('aria-current', tab.dataset.page === (TAB_OF[name] || name) ? 'true' : 'false');
   });
   pages.forEach((page) => {
     page.classList.toggle('is-active', page.id === `page-${name}`);
   });
   contentPanel.scrollTop = 0;
   syncAddress();
+  noteSeen();
 }
 
 // 주소(#board/abc)를 읽어서 어느 페이지의 무엇을 볼지 정해요. 페이지 이름을 돌려줘요 (모르는 주소면 null)
@@ -1584,9 +1671,14 @@ function updateOwnerUI() {
 }
 
 function setOwner(on) {
+  const changed = owner !== on;
   owner = on;
   updateOwnerUI();
   renderAll();
+  // 로그인·로그아웃하면 비밀글처럼 주인장만 보는 내용이 달라지니 다시 불러와요
+  if (changed) reloadPrivateLists();
+  updateTabBadges();
+  noteSeen();
 }
 
 function setEditing(on) {
@@ -2004,7 +2096,11 @@ async function renderGallery() {
     return;
   }
 
-  const cards = await Promise.all(photos.map(async (photo, index) => {
+  // 손님 화면은 한 쪽에 16장씩 (꾸미기 모드는 순서를 바꿔야 해서 전부 보여요)
+  const range = pageRange('photos', photos.length, editing ? Math.max(1, photos.length) : PER_PAGE.photos);
+  const shown = editing ? photos : photos.slice(range.start, range.end);
+
+  const cards = await Promise.all(shown.map(async (photo, index) => {
     const { full, small } = await photoURLs(photo);
     const caption = photo.caption || formatDay(photo.createdAt);
 
@@ -2018,7 +2114,8 @@ async function renderGallery() {
       const card = routeLink(`${ADDRESS.photos}/${photoKey(photo.id)}`, 'photo-card');
       const cap = el('span', 'photo-cap', caption);
       const n = commentCount(`photo:${photo.id}`);
-      if (n) cap.append(el('span', 'comment-cnt', ` [${n}]`));
+      if (n) cap.append(el('span', newCommentsOn(`photo:${photo.id}`) ? 'comment-cnt is-new' : 'comment-cnt', ` [${n}]`));
+      if (isFresh(photo.createdAt)) cap.append(freshBadge());
       card.append(img, cap);
       return card;
     }
@@ -2062,6 +2159,8 @@ async function renderGallery() {
   $('page-photos').classList.remove('is-viewing');
   viewBox.replaceChildren();
   box.replaceChildren(...cards);
+  const nav = editing ? null : pager('photos', range, renderGallery, $('page-photos'));
+  if (nav) box.append(nav);
   if (photos.length === 0) {
     box.append(el('p', 'empty', canWrite() ? '"+ 사진 올리기"를 눌러 첫 사진을 올려 보세요.' : '아직 사진이 없어요.'));
   }
@@ -2792,8 +2891,15 @@ function renderDiary() {
   const entries = [...state.diary].sort((a, b) =>
     b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
 
+  // 주소로 연 일기가 있으면 그 일기가 있는 쪽으로
+  if (diaryFocus) {
+    const at = entries.findIndex((d) => d.id === diaryFocus);
+    if (at >= 0) pageNo.diary = Math.floor(at / PER_PAGE.diary) + 1;
+  }
+  const range = pageRange('diary', entries.length, PER_PAGE.diary);
+
   const list = $('diary-list');
-  list.replaceChildren(...entries.map((entry, index) => {
+  list.replaceChildren(...entries.slice(range.start, range.end).map((entry, index) => {
     const details = el('details', 'diary-entry');
     details.dataset.id = entry.id;
     // 주소(…/#diary/일기번호)로 왔으면 그 일기를, 아니면 맨 위 일기를 펼쳐요
@@ -2804,6 +2910,7 @@ function renderDiary() {
       el('span', 'diary-date', formatDay(entry.date)),
       el('span', 'diary-title', entry.title || '(제목 없음)'),
     );
+    if (isFresh(entry.createdAt)) summary.append(freshBadge());
 
     const body = el('div', 'diary-body');
     if (entry.meta) body.append(el('p', 'diary-meta', entry.meta));
@@ -2835,6 +2942,8 @@ function renderDiary() {
   }));
 
   if (entries.length === 0) list.append(el('p', 'empty', '아직 일기가 없어요.'));
+  const nav = pager('diary', range, () => { diaryFocus = null; renderDiary(); }, list);
+  if (nav) list.append(nav);
   if (currentPage === 'diary') syncAddress();
 }
 
@@ -2906,6 +3015,8 @@ function normalizeNostalgia() {
       id: str(c.id) || `ch-${i + 1}`, photo: pic(c.photo),
       name: str(c.name), title: str(c.title), info: str(c.info), quote: str(c.quote), desc: str(c.desc),
       keywords: Array.isArray(c.keywords) ? c.keywords.filter((k) => typeof k === 'string' && k.trim()) : [],
+      // 한마디: 카드의 [말 걸기]를 누를 때마다 이 중 하나가 무작위로 나와요
+      lines: Array.isArray(c.lines) ? c.lines.filter((l) => typeof l === 'string' && l.trim()).map((l) => l.trim()) : [],
     };
   });
   state.nsTimeline = objects(state.nsTimeline).map((t) => ({
@@ -2923,7 +3034,7 @@ function normalizeNostalgia() {
 // 이름을 아직 안 적었으면 "캐릭터 1"
 const nsName = (i) => state.nsChars[i].name.trim() || `캐릭터 ${i + 1}`;
 const nsHasChar = (c) => Boolean(c.photo || c.name.trim() || c.title.trim() || c.info.trim()
-  || c.quote.trim() || c.desc.trim() || c.keywords.length);
+  || c.quote.trim() || c.desc.trim() || c.keywords.length || c.lines.length);
 
 // 저장소 사진을 넣은 <img> (주소는 바로 나와요)
 function nsImage(id, alt, className) {
@@ -3085,7 +3196,31 @@ function nsCharCard(c, i) {
     c.keywords.forEach((k) => list.append(el('li', '', k.trim())));
     card.append(list);
   }
+  if (c.lines.length) card.append(nsLineTalk(c));
   return card;
+}
+
+// 캐릭터 한마디: [말 걸기]를 누르면 말풍선에 한마디가 무작위로 떠요 (방금 나온 말은 바로 다시 안 나와요)
+function nsLineTalk(c) {
+  const box = el('div', 'ns-line');
+  const bubble = el('p', 'ns-line-bubble');
+  bubble.hidden = true;
+  bubble.setAttribute('aria-live', 'polite');
+  let last = -1;
+  const talk = button('', 'mini-btn ns-line-btn', () => {
+    const count = c.lines.length;
+    let n = Math.floor(Math.random() * (count - (last >= 0 && count > 1 ? 1 : 0)));
+    if (last >= 0 && count > 1 && n >= last) n += 1;
+    last = n;
+    bubble.textContent = c.lines[n];
+    bubble.hidden = false;
+    bubble.classList.remove('is-pop');
+    void bubble.offsetWidth;  // 다시 누를 때도 톡 튀어나오게
+    bubble.classList.add('is-pop');
+  });
+  talk.append(pixelIcon('talk'), el('span', '', '말 걸기'));
+  box.append(talk, bubble);
+  return box;
 }
 
 function nsCharEditor(c, i) {
@@ -3111,6 +3246,11 @@ function nsCharEditor(c, i) {
     nsArea(c, 'quote', key, '대사', '캐릭터를 잘 보여 주는 대사 한마디', 2),
     nsArea(c, 'desc', key, '설정', '간단한 설정을 적어요', 4),
     field('키워드 (쉼표 , 로 나눠 적어요)', keywords),
+    field('한마디 (한 줄에 하나씩 · 손님이 [말 걸기]를 누르면 무작위로 하나씩 나와요)', textArea(
+      c.lines.join('\n'), '예: 오늘도 이기러 왔다.\n예: …뭘 그렇게 봐.', (value) => {
+        c.lines = value.split('\n').map((l) => l.trim()).filter(Boolean);
+        saveLater(key);
+      }, 4)),
   );
   return box;
 }
@@ -3435,8 +3575,11 @@ function makePostList() {
     return wrap;
   }
 
+  const pageKey = `board:${boardFilter}`;  // 카테고리마다 따로 기억해요
+  const range = pageRange(pageKey, posts.length, PER_PAGE.board);
   const list = el('ul', 'post-list');
-  posts.forEach((post, index) => {
+  posts.slice(range.start, range.end).forEach((post, i) => {
+    const index = range.start + i;
     const li = el('li');
     li.append(
       el('span', 'post-no', String(posts.length - index)),
@@ -3444,11 +3587,14 @@ function makePostList() {
       routeLink(`board/${post.id}`, 'post-title', post.title || '(제목 없음)'),
     );
     const n = commentCount(`post:${post.id}`);
-    if (n) li.append(el('span', 'comment-cnt', `[${n}]`));
+    if (n) li.append(el('span', newCommentsOn(`post:${post.id}`) ? 'comment-cnt is-new' : 'comment-cnt', `[${n}]`));
+    if (isFresh(post.createdAt)) li.append(freshBadge());
     li.append(el('span', 'post-date', formatShort(post.createdAt)));
     list.append(li);
   });
   wrap.append(list);
+  const nav = pager(pageKey, range, renderBoard, $('page-board'));
+  if (nav) wrap.append(nav);
   return wrap;
 }
 
@@ -3580,9 +3726,117 @@ function renderNews() {
     li.append(
       el('span', 'tag', item.type),
       routeLink(item.route, 'news-link', item.title || '(제목 없음)'),
-      el('span', 'date', formatShort(item.at)),
     );
+    if (isFresh(item.at)) li.append(freshBadge());
+    li.append(el('span', 'date', formatShort(item.at)));
     list.append(li);
+  });
+}
+
+
+/* ---------- 12-1. 새 글 표시 ----------
+   · 누구에게나: 3일 안에 올라온 글 · 사진 · 일기 · 방명록에 도트 "N" 표시
+   · 주인장에게만: 마지막으로 본 뒤에 새로 생긴 방명록 · 댓글 · 타임캡슐에 "NEW" 표시,
+     메뉴 탭(방명록 · 사진첩 · 게시판)에는 새로 온 개수가 분홍 점으로 떠요.
+     그 탭을 열면 "다 봤어요"로 기억해요 (이 브라우저에만 기억해요). */
+
+const FRESH_MS = 3 * 24 * 60 * 60 * 1000;
+const SEEN_KEY = 'minihome:ownerSeen';
+const SEEN_AREA = { guestbook: 'guestbook', capsule: 'guestbook', photos: 'photos', board: 'board' };
+let ownerSeen = null;  // 마지막으로 본 때 { guestbook, photos, board } (탭 숫자는 이걸로)
+let seenBefore = {};   // 이번에 들어왔을 때의 기준 (NEW 표시는 이걸로, 그래서 탭을 열어도 이번엔 계속 보여요)
+
+// 3일 안에 올라왔는지
+function isFresh(at) {
+  const t = Date.parse(at);
+  return Number.isFinite(t) && Date.now() - t < FRESH_MS && Date.now() - t > -60000;
+}
+
+// 도트 N 표시
+function freshBadge() {
+  const badge = el('span', 'new-badge');
+  badge.append(pixelIcon('newN'));
+  badge.setAttribute('role', 'img');
+  badge.setAttribute('aria-label', '새 글');
+  badge.title = '3일 안에 올라온 새 글';
+  return badge;
+}
+
+// 주인장용 NEW 표시
+function unseenChip() {
+  const chip = el('span', 'unseen-chip', 'NEW');
+  chip.title = '마지막으로 본 뒤에 새로 왔어요';
+  return chip;
+}
+
+function loadOwnerSeen() {
+  try {
+    ownerSeen = JSON.parse(localGet(SEEN_KEY) || 'null');
+  } catch {
+    ownerSeen = null;
+  }
+  if (!ownerSeen || typeof ownerSeen !== 'object') {
+    // 처음엔 3일 전부터 본 걸로 쳐요 (그동안 온 건 NEW로 보여요)
+    const start = new Date(Date.now() - FRESH_MS).toISOString();
+    ownerSeen = { guestbook: start, photos: start, board: start };
+  }
+  ['guestbook', 'photos', 'board'].forEach((area) => {
+    if (!Number.isFinite(Date.parse(ownerSeen[area]))) ownerSeen[area] = new Date().toISOString();
+  });
+  seenBefore = { ...ownerSeen };
+}
+loadOwnerSeen();
+
+// 주인장이 아직 못 본 것인지 (area: guestbook · photos · board)
+function isUnseen(area, at) {
+  return owner && Date.parse(at) > Date.parse(seenBefore[area]);
+}
+
+// 댓글 이름표(guestbook:… / photo:… / post:…) → 어느 탭 것인지
+function commentArea(target) {
+  if (target.startsWith('guestbook:')) return 'guestbook';
+  if (target.startsWith('photo:')) return 'photos';
+  return 'board';
+}
+
+// 손님이 남긴 것만 세요 (주인장이 쓴 건 빼고)
+function unseenCount(area, since) {
+  const after = (at) => Date.parse(at) > Date.parse(since);
+  let n = 0;
+  if (commentsReady) {
+    comments.forEach((list, target) => {
+      if (commentArea(target) === area) n += list.filter((c) => !c.byOwner && after(c.createdAt)).length;
+    });
+  }
+  if (area === 'guestbook') {
+    n += (state.guestbook || []).filter((e) => after(e.createdAt)).length;
+    n += capsules.filter((c) => !c.byOwner && after(c.createdAt)).length;
+  }
+  return n;
+}
+
+// 이 페이지를 열었으니 "다 봤어요" (탭 숫자가 사라져요)
+function noteSeen() {
+  const area = SEEN_AREA[currentPage];
+  if (!owner || !area) return;
+  ownerSeen[area] = new Date().toISOString();
+  localSet(SEEN_KEY, JSON.stringify(ownerSeen));
+  updateTabBadges();
+}
+
+// 메뉴 탭의 분홍 숫자 점 (주인장에게만)
+function updateTabBadges() {
+  tabs.forEach((tab) => {
+    tab.querySelector('.tab-new')?.remove();
+    tab.removeAttribute('title');
+    const area = SEEN_AREA[tab.dataset.page];
+    if (!owner || !area || !ownerSeen) return;
+    const n = unseenCount(area, ownerSeen[area]);
+    if (!n) return;
+    const dot = el('span', 'tab-new', n > 99 ? '99+' : String(n));
+    dot.setAttribute('aria-hidden', 'true');
+    tab.append(dot);
+    tab.title = `새로 온 글·댓글 ${n}개`;
   });
 }
 
@@ -3614,6 +3868,11 @@ async function reloadComments() {
   renderGuestbook();
   renderBoard();
   renderGallery();
+  updateTabBadges();
+}
+
+function newCommentsOn(target) {
+  return owner && (comments.get(target) || []).some((c) => !c.byOwner && isUnseen(commentArea(target), c.createdAt));
 }
 
 function commentCount(target) {
@@ -3688,6 +3947,7 @@ function commentSection(target, { folded = false, title = '', onChange = () => {
         heart.title = '주인장';
         head.append(heart);
       }
+      if (!c.byOwner && isUnseen(commentArea(target), c.createdAt)) head.append(unseenChip());
       head.append(el('span', 'comment-date', formatDateTime(c.createdAt)));
       if (canWrite()) {
         head.append(confirmButton('삭제', 'gb-del', '정말 삭제?', async () => {
@@ -3746,13 +4006,32 @@ async function reloadGuestbook() {
   } catch {
     $('gb-status').textContent = '방명록을 불러오지 못했어요. 새로고침해 주세요.';
   }
+  // 비밀글 체크 칸은 저장소에 비밀글 설정이 되어 있을 때만 보여요
+  $('gb-secret-wrap').hidden = !Store.canSecret();
   renderGuestbook();
+  updateTabBadges();
+}
+
+// 비밀글 자물쇠 표시
+function lockBadge(text = '비밀글') {
+  const badge = el('span', 'lock-badge');
+  badge.append(pixelIcon('lock'), el('span', '', text));
+  return badge;
+}
+
+$('gb-secret-icon').append(pixelIcon('lock'));
+
+// 주인장으로 로그인·로그아웃했을 때 다시 불러올 목록들 (비밀글 내용이 주인장에게만 오니까)
+function reloadPrivateLists() {
+  reloadGuestbook();
+  reloadCapsules();
 }
 
 function renderGuestbook() {
   const entries = [...state.guestbook].reverse();  // 새 글이 위로
-  $('gb-list').replaceChildren(...entries.map((entry) => {
-    const article = el('article', 'gb-entry');
+  const range = pageRange('guestbook', entries.length, PER_PAGE.guestbook);
+  $('gb-list').replaceChildren(...entries.slice(range.start, range.end).map((entry) => {
+    const article = el('article', entry.secret ? 'gb-entry is-secret' : 'gb-entry');
     const head = el('div', 'gb-head');
     const info = el('span', '', entry.createdAt ? formatDateTime(entry.createdAt) : entry.date || '');
 
@@ -3768,11 +4047,27 @@ function renderGuestbook() {
       }));
     }
 
-    head.append(el('strong', '', entry.name), info);
-    article.append(head, el('p', 'gb-body', entry.message), commentSection(`guestbook:${entry.id}`, { folded: true }));
+    const who = el('span', 'gb-who');
+    who.append(el('strong', '', entry.name));
+    if (entry.secret) who.append(lockBadge());
+    if (isUnseen('guestbook', entry.createdAt)) who.append(unseenChip());
+    else if (isFresh(entry.createdAt)) who.append(freshBadge());
+    head.append(who, info);
+
+    // 비밀글: 주인장에게는 내용이 보이고, 손님에게는 내용이 아예 안 와요 (message가 비어 있어요)
+    // 비밀글에는 댓글을 달지 않아요 (댓글은 누구나 읽을 수 있어서 비밀이 새어 나가요)
+    if (entry.secret && entry.message == null) {
+      article.append(head, el('p', 'gb-body gb-locked', '주인장만 볼 수 있는 비밀글이에요.'));
+    } else if (entry.secret) {
+      article.append(head, el('p', 'gb-body', entry.message));
+    } else {
+      article.append(head, el('p', 'gb-body', entry.message), commentSection(`guestbook:${entry.id}`, { folded: true }));
+    }
     return article;
   }));
   if (entries.length === 0) $('gb-list').append(el('p', 'empty', '아직 방명록이 없어요. 첫 한 줄을 남겨 주세요 ^_^'));
+  const nav = pager('guestbook', range, renderGuestbook, $('gb-list'));
+  if (nav) $('gb-list').append(nav);
 }
 
 $('gb-form').addEventListener('submit', async (event) => {
@@ -3780,22 +4075,280 @@ $('gb-form').addEventListener('submit', async (event) => {
   const form = event.currentTarget;
   const name = form.elements.writer.value.trim();
   const message = form.elements.message.value.trim();
+  const secret = Store.canSecret() && form.elements.secret.checked;
   if (!name || !message) return;
 
   const submit = form.querySelector('[type="submit"]');
   submit.disabled = true;
   $('gb-status').textContent = '남기는 중…';
-  const ok = await Store.addGuestbook(name, message);
+  const ok = await Store.addGuestbook(name, message, secret);
   submit.disabled = false;
 
   if (!ok) {
     $('gb-status').textContent = '방명록을 남기지 못했어요. 잠시 뒤에 다시 해 주세요.';
     return;
   }
-  $('gb-status').textContent = '남겼어요. 고마워요 ^_^';
+  $('gb-status').textContent = secret ? '비밀글로 남겼어요. 주인장만 볼 수 있어요 ^_^' : '남겼어요. 고마워요 ^_^';
   form.reset();
+  pageNo.guestbook = 1;  // 방금 남긴 글이 보이게 첫 쪽으로
   reloadGuestbook();
 });
+
+
+/* ---------- 13-2. 타임캡슐 편지 (…/#timecapsule) ----------
+   누구나 "정해 둔 날에 열리는 편지"를 남겨요. 열리는 날(한국 시간 0시) 전에는 주인장도 내용을 못 봐요.
+   · 잠긴 편지: 봉투 그림 + 보낸 사람 + 열리는 날까지 D-몇
+   · 열린 편지: 편지지에 내용 ("열려도 주인장만 보기"를 고른 편지는 주인장에게만)
+   · 지우기는 주인장만
+   (Supabase에서 secret-capsule.sql 을 돌리기 전에는 "준비 중"이라고만 보여요) */
+
+let capsules = [];
+let capsuleReady = null;  // null: 불러오는 중 · true: 쓸 수 있어요 · false: 아직 준비 안 됨
+let capsuleForm = null;   // 쓰던 편지 칸 (다시 그려도 쓰던 내용이 남게 그대로 둬요)
+
+// 한국 날짜 'YYYY-MM-DD' (offsetDays 만큼 뒤). 열리는 날은 한국 시간 기준이라 이걸로 맞춰요
+function kstISO(offsetDays = 0) {
+  return new Date(Date.now() + offsetDays * DAY_MS).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+}
+
+// 한국 날짜로 오늘부터 iso 날까지 며칠 남았는지
+function daysUntil(iso) {
+  return Math.round((dayNumber(iso) - dayNumber(kstISO())) / DAY_MS);
+}
+
+// 같은 날짜로 n년 뒤 (2월 29일은 2월 28일로)
+function yearsLater(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const last = new Date(Date.UTC(y + n, m, 0)).getUTCDate();
+  return `${y + n}-${pad(m)}-${pad(Math.min(d, last))}`;
+}
+
+// 봉투 도트 그림 (가운데 하트 봉인)
+const ENVELOPE_ART = [
+  'ooooooooooooooo',
+  'oowwwwwwwwwwwoo',
+  'owowwwwwwwwwowo',
+  'owwowwwwwwwowwo',
+  'owwwowwwwwowwwo',
+  'owwwwohwhowwwwo',
+  'owwwwhhhhhwwwwo',
+  'owwwwwhhhwwwwwo',
+  'owwwwwwhwwwwwwo',
+  'owwwwwwwwwwwwwo',
+  'ooooooooooooooo',
+];
+
+function envelopeArt(byOwner) {
+  const span = el('span', 'capsule-env-art');
+  span.innerHTML = pixelSvgText(ENVELOPE_ART, { o: '#2a7fbf', w: '#fffdf6', h: byOwner ? '#7b5ae0' : '#ff6fa8' }, 3);  // 우리가 만든 그림이라 안전해요
+  span.setAttribute('aria-hidden', 'true');
+  return span;
+}
+
+async function reloadCapsules() {
+  try {
+    capsules = await Store.listCapsules();
+    capsuleReady = true;
+  } catch {
+    capsules = [];
+    capsuleReady = false;
+  }
+  renderCapsules();
+  updateTabBadges();
+}
+
+// 보낸 사람 이름 (주인장이 쓴 편지에는 주인장 하트)
+function capsuleFrom(c) {
+  const from = el('p', 'capsule-from');
+  from.append(el('span', '', `From. ${c.name}`));
+  if (c.byOwner) {
+    const heart = ddayHeart('comment-heart');
+    heart.removeAttribute('aria-hidden');
+    heart.setAttribute('role', 'img');
+    heart.setAttribute('aria-label', '주인장');
+    heart.title = '주인장';
+    from.append(heart);
+  }
+  return from;
+}
+
+function capsuleDelete(c) {
+  return confirmButton('삭제', 'gb-del', '정말 삭제?', async () => {
+    if (await Store.removeCapsule(c.id)) {
+      capsules = capsules.filter((x) => x.id !== c.id);
+      renderCapsules();
+    } else {
+      ownerMessage('편지를 지우지 못했어요 ✕', { stay: true });
+    }
+  });
+}
+
+// 아직 잠긴 편지: 봉투
+function capsuleEnvelope(c) {
+  const card = el('article', 'capsule-env');
+  const days = daysUntil(c.openOn);
+  card.append(
+    envelopeArt(c.byOwner),
+    capsuleFrom(c),
+    el('p', 'capsule-open', `${formatDay(c.openOn)}에 열려요`),
+    el('p', 'capsule-dday', days > 0 ? `D-${days}` : '곧 열려요'),
+  );
+  if (c.secret) card.append(lockBadge('주인장만'));
+  if (!c.byOwner && isUnseen('guestbook', c.createdAt)) card.append(unseenChip());
+  if (canWrite()) card.append(capsuleDelete(c));
+  return card;
+}
+
+// 열린 편지: 편지지
+function capsuleLetter(c) {
+  const card = el('article', c.secret ? 'capsule-letter is-secret' : 'capsule-letter');
+  const head = el('div', 'capsule-letter-head');
+  const who = capsuleFrom(c);
+  if (c.secret) who.append(lockBadge('주인장만'));
+  if (daysUntil(c.openOn) > -3) who.append(freshBadge());  // 3일 안에 새로 열린 편지
+  const info = el('span', 'capsule-letter-date', `${formatDay(c.createdAt)}에 묻고 ${formatDay(c.openOn)}에 열렸어요`);
+  if (canWrite()) info.append(capsuleDelete(c));
+  head.append(who, info);
+  const body = c.message == null
+    ? el('p', 'capsule-letter-body gb-locked', '주인장만 볼 수 있는 편지예요.')
+    : el('p', 'capsule-letter-body', c.message);
+  card.append(head, body);
+  return card;
+}
+
+function makeCapsuleForm() {
+  const form = el('form', 'gb-form capsule-form');
+
+  const nameInput = el('input');
+  nameInput.type = 'text';
+  nameInput.placeholder = '이름';
+  nameInput.maxLength = 20;
+  nameInput.value = localGet(COMMENT_NAME_KEY) || '';
+  nameInput.setAttribute('aria-label', '보내는 사람 이름');
+
+  const message = el('textarea');
+  message.placeholder = '미래에 읽을 편지를 적어요 (1000자까지)';
+  message.maxLength = 1000;
+  message.rows = 5;
+  message.setAttribute('aria-label', '편지 내용');
+
+  // 열리는 날: 내일부터 10년 뒤까지
+  const date = el('input', 'capsule-date');
+  date.type = 'date';
+  date.min = kstISO(1);
+  date.max = kstISO(3650);
+  date.setAttribute('aria-label', '편지가 열리는 날');
+
+  const quick = el('div', 'capsule-quick');
+  const pick = (label, iso) => {
+    const b = button(label, 'mini-btn clicker-chip', () => { date.value = iso; });
+    b.title = formatDay(iso);
+    return b;
+  };
+  quick.append(pick('100일 뒤', kstISO(100)), pick('1년 뒤', yearsLater(kstISO(), 1)), pick('3년 뒤', yearsLater(kstISO(), 3)));
+  // 디데이가 있으면 다음 기념일도 (예: ♥ 1000일)
+  if (ISO_DAY.test(state.dday.date)) {
+    const start = dayNumber(state.dday.date);
+    const from = dayNumber(kstISO(1));
+    const next = ddayAnniversaries(start, from, from + 3650 * DAY_MS)[0];
+    if (next) {
+      const iso = new Date(next.at).toISOString().slice(0, 10);
+      quick.append(pick(`♥ ${next.label}`, iso));
+    }
+  }
+
+  const dateRow = el('div', 'capsule-date-row');
+  dateRow.append(el('span', 'field-label', '열리는 날'), date, quick);
+
+  const secretLabel = el('label', 'gb-secret');
+  const secret = el('input');
+  secret.type = 'checkbox';
+  secretLabel.append(secret, pixelIcon('lock'), el('span', '', '열려도 주인장만 볼 수 있게'));
+
+  const submit = el('button', 'btn', '타임캡슐에 묻기');
+  submit.type = 'submit';
+  const actions = el('div', 'gb-actions');
+  actions.append(secretLabel, submit);
+
+  const status = el('p', 'gb-status');
+  status.setAttribute('aria-live', 'polite');
+
+  form.append(nameInput, message, dateRow, actions, status);
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const byOwner = canWrite();
+    const name = byOwner ? (state.ownerName || '주인장').trim().slice(0, 20) || '주인장' : nameInput.value.trim();
+    const text = message.value.trim();
+    const openOn = date.value;
+    if (!name) { nameInput.focus(); return; }
+    if (!text) { message.focus(); return; }
+    if (!ISO_DAY.test(openOn) || openOn < date.min || openOn > date.max) {
+      status.textContent = '열리는 날을 골라 주세요. (내일부터 10년 뒤까지 돼요)';
+      date.focus();
+      return;
+    }
+
+    submit.disabled = true;
+    status.textContent = '묻는 중…';
+    const ok = await Store.addCapsule({ name, message: text, openOn, secret: secret.checked, byOwner });
+    submit.disabled = false;
+    if (!ok) {
+      status.textContent = '편지를 묻지 못했어요. 잠시 뒤에 다시 해 주세요.';
+      return;
+    }
+    if (!byOwner) localSet(COMMENT_NAME_KEY, name);
+    status.textContent = `타임캡슐에 묻었어요! ${formatDay(openOn)}에 열려요 ^_^`;
+    message.value = '';
+    date.value = '';
+    secret.checked = false;
+    reloadCapsules();
+  });
+
+  form.nameInput = nameInput;
+  return form;
+}
+
+function renderCapsules() {
+  const formBox = $('capsule-form');
+  const list = $('capsule-list');
+
+  if (capsuleReady !== true) {
+    formBox.replaceChildren();
+    list.replaceChildren(el('p', 'empty', capsuleReady === null
+      ? '타임캡슐을 불러오는 중이에요…'
+      : canWrite()
+        ? '타임캡슐은 아직 준비 중이에요. Supabase SQL Editor에서 supabase/secret-capsule.sql 을 한 번 돌리면 열려요.'
+        : '타임캡슐은 아직 준비 중이에요.'));
+    return;
+  }
+
+  if (!capsuleForm) capsuleForm = makeCapsuleForm();
+  capsuleForm.nameInput.hidden = canWrite();  // 주인장은 이름 대신 주인장 하트가 붙어요
+  if (!capsuleForm.isConnected) formBox.replaceChildren(capsuleForm);
+
+  const locked = capsules.filter((c) => !c.opened).sort((a, b) => a.openOn.localeCompare(b.openOn));
+  const opened = capsules.filter((c) => c.opened)
+    .sort((a, b) => b.openOn.localeCompare(a.openOn) || String(b.createdAt).localeCompare(String(a.createdAt)));
+
+  const parts = [];
+  if (locked.length) {
+    const range = pageRange('capLocked', locked.length, PER_PAGE.capLocked);
+    const head = el('h3', 'capsule-head', `잠긴 편지 ${locked.length}통`);
+    const grid = el('div', 'capsule-envs');
+    grid.append(...locked.slice(range.start, range.end).map(capsuleEnvelope));
+    parts.push(head, grid, pager('capLocked', range, renderCapsules, head));
+  }
+  if (opened.length) {
+    const range = pageRange('capOpened', opened.length, PER_PAGE.capOpened);
+    const head = el('h3', 'capsule-head', `열린 편지 ${opened.length}통`);
+    const letters = el('div', 'capsule-letters');
+    letters.append(...opened.slice(range.start, range.end).map(capsuleLetter));
+    parts.push(head, letters, pager('capOpened', range, renderCapsules, head));
+  }
+  if (!parts.length) parts.push(el('p', 'empty', '아직 묻힌 편지가 없어요. 첫 타임캡슐을 묻어 주세요 ^_^'));
+  list.replaceChildren(...parts.filter(Boolean));
+}
 
 
 /* ---------- 14. 방문자 수 (TODAY / TOTAL) ----------
@@ -5068,6 +5621,449 @@ armButton($('clicker-photo-remove'), '정말?', async () => {
 });
 
 
+/* ---------- 17-1. 계절 효과 (도트 눈 · 벚꽃 · 비눗방울 · 단풍) ----------
+   화면 위로 작은 도트 그림이 천천히 내려와요 (여름 비눗방울은 둥실 올라가다 톡 터져요).
+   · 주인장: 꾸미기 모드 → 홈 맨 아래 EFFECT 칸에서 골라요. "자동"이면 달마다 알아서 바뀌어요.
+   · 손님: 왼쪽 칸 아래 "꾸밈 효과 끄기"로 자기 화면에서만 끌 수 있어요.
+   그림 한 칸을 화면 2px(선명한 화면에서는 그만큼 더 촘촘히)로 그려서 진짜 도트처럼 보여요. */
+
+const SEASONS = [
+  ['auto', '계절 따라 자동'], ['snow', '눈'], ['sakura', '벚꽃'], ['bubble', '비눗방울'], ['leaf', '단풍'], ['off', '끄기'],
+];
+const SEASON_NAMES = { snow: '눈', sakura: '벚꽃', bubble: '비눗방울', leaf: '단풍' };
+const FX_OFF_KEY = 'minihome:fxOff';  // 손님이 껐으면 '1', 다시 켰으면 '0'
+
+// 도트 그림: 글자 하나가 한 칸이에요 ('.'은 빈칸). outline 색이 있으면 바깥을 한 칸 둘러요
+const SNOW_ART = [
+  { rows: ['.b.', 'b#b', '.b.'], colors: { '#': '#ffffff', b: '#8fcdf0' } },
+  { rows: ['..b..', '.b#b.', 'b###b', '.b#b.', '..b..'], colors: { '#': '#ffffff', b: '#78c2ee' } },
+  {
+    rows: ['...b...', '.b.#.b.', '..###..', 'b##b##b', '..###..', '.b.#.b.', '...b...'],
+    colors: { '#': '#ffffff', b: '#63b6e8' },
+  },
+];
+const PETAL_ART = [
+  { rows: ['.##..', '#w##.', '.####', '..##.'], colors: { '#': '#ffc9de', w: '#fff1f7' }, outline: '#f08fb8' },
+  { rows: ['##.', '#w#', '.##'], colors: { '#': '#ffd3e5', w: '#fff1f7' }, outline: '#f39cc2' },
+];
+const PETAL_THIN = { rows: ['###..', '.####'], colors: { '#': '#ffc0d9' }, outline: '#f08fb8' };
+const LEAF_SHAPES = [
+  ['...#...', '.#.#.#.', '.#####.', '#######', '.#####.', '..###..', '...s...'],
+  ['..##', '.###', '###.', 's#..'],
+];
+const LEAF_COLORS = [['#f28c28', '#b35612'], ['#e5533d', '#a3301f'], ['#f2c23c', '#b8861a']];
+const BUBBLE_ART = [
+  { rows: ['.ooo.', 'owffo', 'offfo', 'offfo', '.ooo.'], colors: { o: '#5fb8e8', w: '#ffffff', f: 'rgba(255,255,255,0.45)' } },
+  {
+    rows: ['..ooo..', '.owffo.', 'owffffo', 'offfffo', 'offfffo', '.offfo.', '..ooo..'],
+    colors: { o: '#5fb8e8', w: '#ffffff', f: 'rgba(255,255,255,0.45)' },
+  },
+];
+const BUBBLE_POP = { rows: ['o.o.o', '.....', 'o...o', '.....', 'o.o.o'], colors: { o: '#5fb8e8' } };
+
+// 도트 그림 하나를 작은 캔버스에 그려 둬요 (k = 한 칸 크기, mirror = 좌우 뒤집기)
+function drawPixelArt({ rows, colors, outline }, k, mirror = false) {
+  const pad = outline ? 1 : 0;
+  const h = rows.length;
+  const w = rows[0].length;
+  const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? '.' : rows[y][mirror ? w - 1 - x : x] || '.');
+  const canvas = document.createElement('canvas');
+  canvas.width = (w + pad * 2) * k;
+  canvas.height = (h + pad * 2) * k;
+  const g = canvas.getContext('2d');
+  for (let y = -pad; y < h + pad; y += 1) {
+    for (let x = -pad; x < w + pad; x += 1) {
+      const ch = at(x, y);
+      let color = ch !== '.' ? colors[ch] : null;
+      if (!color && outline && (at(x + 1, y) !== '.' || at(x - 1, y) !== '.' || at(x, y + 1) !== '.' || at(x, y - 1) !== '.')) {
+        color = outline;
+      }
+      if (!color) continue;
+      g.fillStyle = color;
+      g.fillRect((x + pad) * k, (y + pad) * k, k, k);
+    }
+  }
+  return canvas;
+}
+
+// 계절마다 쓸 그림들: [모양][움직임 장면]
+function seasonLooks(kind, k) {
+  const one = (art, mirror) => drawPixelArt(art, k, mirror);
+  if (kind === 'snow') return SNOW_ART.map((art) => [one(art)]);
+  if (kind === 'sakura') {
+    // 빙글빙글 도는 것처럼: 앞면 → 옆면 → 뒤집힌 면 → 옆면
+    return PETAL_ART.map((art) => [one(art), one(PETAL_THIN), one(art, true), one(PETAL_THIN, true)]);
+  }
+  if (kind === 'leaf') {
+    return LEAF_COLORS.flatMap(([fill, line]) => LEAF_SHAPES.map((rows) => {
+      const art = { rows, colors: { '#': fill, s: line }, outline: line };
+      return [one(art), one(art, true)];
+    }));
+  }
+  return BUBBLE_ART.map((art) => [one(art)]);
+}
+
+const fx = { canvas: null, ctx: null, kind: null, looks: [], pop: null, parts: [], raf: 0, last: 0, k: 2, dpr: 1 };
+
+const randBetween = (min, max) => min + Math.random() * (max - min);
+
+// 손님이 이 브라우저에서 꾸밈 효과를 껐는지 ("움직임 줄이기"를 켠 사람은 처음부터 꺼 둬요)
+function fxGuestOff() {
+  const saved = localGet(FX_OFF_KEY);
+  if (saved === '1') return true;
+  if (saved === '0') return false;
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+}
+
+// 지금 내릴 것: snow · sakura · bubble · leaf · null(없음)
+function seasonKind() {
+  const mode = state.effects.season;
+  if (mode === 'off' || fxGuestOff()) return null;
+  if (mode !== 'auto') return mode;
+  return autoSeason();
+}
+
+function autoSeason() {
+  const month = new Date().getMonth() + 1;
+  if (month === 12 || month <= 2) return 'snow';
+  if (month <= 5) return 'sakura';
+  if (month <= 8) return 'bubble';
+  return 'leaf';
+}
+
+// 새 조각 하나 (anywhere: 처음엔 화면 여기저기에서 시작해요)
+function newSeasonPart(anywhere) {
+  const { kind, canvas, dpr } = fx;
+  const look = fx.looks[Math.floor(Math.random() * fx.looks.length)];
+  const size = look[0].height;
+  const p = {
+    look, size,
+    baseX: Math.random() * canvas.width,
+    y: anywhere ? Math.random() * canvas.height : -size,
+    phase: Math.random() * Math.PI * 2,
+    age: 0,
+    popping: 0,
+  };
+  if (kind === 'snow') Object.assign(p, { vy: randBetween(18, 40), vx: randBetween(-2, 6), amp: randBetween(6, 18), freq: randBetween(0.8, 1.8) });
+  if (kind === 'sakura') Object.assign(p, { vy: randBetween(22, 40), vx: randBetween(10, 26), amp: randBetween(6, 14), freq: randBetween(1, 2), spin: randBetween(0.22, 0.4) });
+  if (kind === 'leaf') Object.assign(p, { vy: randBetween(26, 46), vx: randBetween(-4, 8), amp: randBetween(16, 32), freq: randBetween(0.9, 1.6) });
+  if (kind === 'bubble') {
+    Object.assign(p, { vy: -randBetween(14, 30), vx: randBetween(-3, 3), amp: randBetween(5, 12), freq: randBetween(0.8, 1.6), life: randBetween(4, 12) });
+    if (!anywhere) p.y = canvas.height + size;
+  }
+  // 화면 px 기준 속도를 기기 px로
+  p.vy *= dpr;
+  p.vx *= dpr;
+  p.amp *= dpr;
+  return p;
+}
+
+function sizeSeasonCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  fx.dpr = dpr;
+  fx.k = Math.max(2, Math.round(2 * dpr));
+  fx.canvas.width = Math.round(window.innerWidth * dpr);
+  fx.canvas.height = Math.round(window.innerHeight * dpr);
+}
+
+function seasonFrame(now) {
+  fx.raf = requestAnimationFrame(seasonFrame);
+  if (now - fx.last < 30) return;  // 1초에 30번쯤이면 충분해요 (도트 느낌도 나고 가벼워요)
+  const dt = Math.min(0.1, (now - fx.last) / 1000);
+  fx.last = now;
+  const t = now / 1000;
+  const { ctx, canvas } = fx;
+  const W = canvas.width;
+  const H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  fx.parts.forEach((p, i) => {
+    p.age += dt;
+    p.baseX += p.vx * dt;
+    p.y += p.vy * dt;
+    const x = p.baseX + Math.sin(p.phase + t * p.freq) * p.amp;
+
+    let img;
+    if (fx.kind === 'bubble' && (p.popping > 0 || p.age > p.life)) {
+      // 비눗방울이 톡: 잠깐 터지는 모양을 보여 주고 아래에서 새로 올라와요
+      if (p.popping === 0) { p.popping = 0.25; p.vy = 0; p.vx = 0; p.amp = 0; }
+      p.popping -= dt;
+      if (p.popping <= 0) { fx.parts[i] = newSeasonPart(false); return; }
+      img = fx.pop;
+    } else if (fx.kind === 'sakura') {
+      img = p.look[Math.floor((t + p.phase) / p.spin) % p.look.length];
+    } else if (fx.kind === 'leaf') {
+      img = p.look[Math.cos(p.phase + t * p.freq) > 0 ? 0 : 1];  // 흔들리는 방향이 바뀔 때 뒤집혀요
+    } else {
+      img = p.look[0];
+    }
+
+    // 화면 밖으로 나가면 반대편에서 다시
+    const margin = p.size * 2 + p.amp;
+    if (p.y > H + margin || p.y < -margin * 3) { fx.parts[i] = newSeasonPart(false); return; }
+    if (p.baseX > W + margin) p.baseX = -margin;
+    if (p.baseX < -margin) p.baseX = W + margin;
+
+    ctx.drawImage(img, Math.round(x - img.width / 2), Math.round(p.y - img.height / 2));
+  });
+}
+
+function startSeason(kind) {
+  if (!fx.canvas) {
+    fx.canvas = el('canvas', 'season-layer');
+    fx.canvas.setAttribute('aria-hidden', 'true');
+    fx.ctx = fx.canvas.getContext('2d');
+  }
+  document.body.append(fx.canvas);
+  sizeSeasonCanvas();
+  fx.kind = kind;
+  fx.looks = seasonLooks(kind, fx.k);
+  fx.pop = drawPixelArt(BUBBLE_POP, fx.k);
+  const area = window.innerWidth * window.innerHeight;
+  let count = Math.round(Math.min(36, Math.max(10, area / 38000)));
+  if (kind === 'bubble') count = Math.round(count * 0.55);  // 비눗방울은 조금만
+  fx.parts = Array.from({ length: count }, () => newSeasonPart(true));
+  fx.last = performance.now();
+  fx.raf = requestAnimationFrame(seasonFrame);
+}
+
+function stopSeason() {
+  cancelAnimationFrame(fx.raf);
+  fx.raf = 0;
+  fx.kind = null;
+  fx.parts = [];
+  fx.canvas?.remove();
+}
+
+function applySeason(restart = false) {
+  const kind = seasonKind();
+  if (kind === fx.kind && !restart) return;
+  stopSeason();
+  if (kind) startSeason(kind);
+}
+
+// 창 크기가 바뀌면 (휴대폰을 돌리거나 확대하면) 새로 깔아요
+let seasonResizeTimer = null;
+window.addEventListener('resize', () => {
+  if (!fx.kind) return;
+  clearTimeout(seasonResizeTimer);
+  seasonResizeTimer = setTimeout(() => applySeason(true), 250);
+});
+
+// 계절 효과 + 마우스 꾸미기를 지금 설정대로 켜고 꺼요
+function applyEffects() {
+  applySeason();
+  applyMouseFx();
+  updateFxToggle();
+}
+
+// 손님용 "꾸밈 효과 끄기 / 켜기" (켜 둔 효과가 하나도 없으면 안 보여요)
+function updateFxToggle() {
+  const e = state.effects;
+  const anything = e.season !== 'off' || e.cursor === 'pixel' || e.click !== 'off' || e.trail;
+  $('effect-toggle-wrap').hidden = !anything;
+  $('effect-toggle').textContent = fxGuestOff() ? '✧ 꾸밈 효과 켜기' : '✧ 꾸밈 효과 끄기';
+}
+
+$('effect-toggle').addEventListener('click', () => {
+  localSet(FX_OFF_KEY, fxGuestOff() ? '0' : '1');
+  applyEffects();
+  if (editing) renderEffectSetting();
+});
+
+function normalizeEffects() {
+  const e = state.effects;
+  if (!SEASONS.some(([value]) => value === e.season)) e.season = 'auto';
+  if (!MOUSE_CURSORS.some(([value]) => value === e.cursor)) e.cursor = 'pixel';
+  if (!MOUSE_CLICKS.some(([value]) => value === e.click)) e.click = 'hearts';
+  e.trail = e.trail === true;
+}
+
+// 꾸미기 모드: 홈 맨 아래 "EFFECT" 칸 (고른 단추는 보라색)
+function renderEffectSetting() {
+  const sec = $('effect-setting');
+  const box = $('effect-edit');
+  sec.hidden = !editing;
+  if (!editing) {
+    box.replaceChildren();
+    return;
+  }
+
+  const row = (title, options, key, tip) => {
+    const info = el('div', 'my-banner-info');
+    const chips = el('div', 'bg-fits');
+    chips.setAttribute('role', 'group');
+    chips.setAttribute('aria-label', title);
+    options.forEach(([value, name]) => {
+      const b = button(name, 'mini-btn clicker-chip', async () => {
+        if (state.effects[key] === value) return;
+        state.effects[key] = value;
+        applyEffects();
+        renderEffectSetting();
+        await saveNow('effects');
+      });
+      b.setAttribute('aria-pressed', String(state.effects[key] === value));
+      chips.append(b);
+    });
+    info.append(el('p', 'intro-row-title', title), chips);
+    if (tip) info.append(el('p', 'banner-tip', tip));
+    return info;
+  };
+
+  const now = SEASON_NAMES[autoSeason()];
+  const offHere = fxGuestOff()
+    ? ' ※ 지금 이 브라우저에서는 꾸밈 효과를 꺼 둬서 안 보여요. 왼쪽 아래 "꾸밈 효과 켜기"를 누르면 보여요.'
+    : '';
+  box.replaceChildren(
+    row('계절 효과', SEASONS, 'season',
+      `자동이면 겨울(12~2월) 눈, 봄(3~5월) 벚꽃, 여름(6~8월) 비눗방울, 가을(9~11월) 단풍이 내려요. 지금은 ${now} 차례예요.${offHere}`),
+    row('마우스 모양', MOUSE_CURSORS, 'cursor', '도트 화살표는 누를 수 있는 곳에 올리면 하트가 달린 화살표로 바뀌어요. 휴대폰에는 마우스가 없어서 안 보여요.'),
+    row('누를 때 효과', MOUSE_CLICKS, 'click', '화면을 누른 자리에서 작은 도트 그림이 톡 터져요 (휴대폰에서 손가락으로 눌러도 나와요).'),
+    row('따라다니는 반짝이', [[true, '켜기'], [false, '끄기']], 'trail', '마우스를 움직이면 지나간 자리에 작은 반짝이가 잠깐 남아요.'),
+  );
+}
+
+
+/* ---------- 17-2. 마우스 꾸미기 ----------
+   · 도트 화살표: 평소엔 보라 테두리 화살표, 누를 수 있는 곳에서는 하트가 달린 화살표
+   · 누를 때 효과: 누른 자리에서 도트 하트(또는 별)가 톡 터져요
+   · 따라다니는 반짝이: 마우스가 지나간 자리에 작은 반짝이가 잠깐 남아요
+   설정은 계절 효과와 같은 EFFECT 칸에서 하고, 손님의 "꾸밈 효과 끄기"로 같이 꺼져요. */
+
+const MOUSE_CURSORS = [['pixel', '도트 화살표'], ['normal', '원래 화살표']];
+const MOUSE_CLICKS = [['hearts', '하트 톡'], ['stars', '별 반짝'], ['off', '없음']];
+
+const CURSOR_ARROW = [
+  'o...........',
+  'oo..........',
+  'owo.........',
+  'owwo........',
+  'owwwo.......',
+  'owwwwo......',
+  'owwwwwo.....',
+  'owwwwwwo....',
+  'owwwwwwwo...',
+  'owwwwwwwwo..',
+  'owwwwwoooo..',
+  'owwowwo.....',
+  'owo.owwo....',
+  'oo..owwo....',
+  'o....owwo...',
+  '.....owwo...',
+  '......oo....',
+];
+const PIXEL_HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
+const PIXEL_STAR = ['..#..', '..#..', '#####', '..#..', '..#..'];
+const PIXEL_SPARK = ['.#.', '###', '.#.'];
+
+// 글자 그림 → 도트 SVG 글 (px = 한 칸 크기)
+function pixelSvgText(rows, colors, px) {
+  const h = rows.length;
+  const w = Math.max(...rows.map((r) => r.length));
+  let rects = '';
+  rows.forEach((row, y) => {
+    [...row].forEach((ch, x) => {
+      if (colors[ch]) rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${colors[ch]}"/>`;
+    });
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w * px}" height="${h * px}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">${rects}</svg>`;
+}
+
+// 하트 달린 화살표: 화살표 오른쪽 아래에 보라·하늘 반반 하트를 붙여요
+function pointerArt() {
+  const W = 18;
+  const grid = CURSOR_ARROW.map((row) => [...row.padEnd(W, '.')]);
+  while (grid.length < 18) grid.push([...'.'.repeat(W)]);
+  const ox = 10;  // 화살표 꼬리와 한 칸 떨어지게
+  const oy = 11;
+  // 하트 둘레를 진한 보라로 한 칸 두르고, 안쪽은 왼쪽 보라 · 오른쪽 하늘
+  PIXEL_HEART.forEach((row, y) => {
+    [...row].forEach((ch, x) => {
+      if (ch !== '#') return;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const gy = oy + y + dy;
+        const gx = ox + x + dx;
+        if (grid[gy]?.[gx] === '.') grid[gy][gx] = 'o';
+      }
+    });
+  });
+  PIXEL_HEART.forEach((row, y) => {
+    [...row].forEach((ch, x) => {
+      if (ch === '#') grid[oy + y][ox + x] = x <= 3 ? 'p' : 's';
+    });
+  });
+  grid[oy + 1][ox + 1] = 'w';  // 반짝이는 점
+  return grid.map((r) => r.join(''));
+}
+
+const CURSOR_COLORS = { o: '#5a3dbf', w: '#ffffff', p: '#7b5ae0', s: '#49ace0' };
+
+function cursorValue(rows) {
+  const svg = pixelSvgText(rows, CURSOR_COLORS, 2);
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 1 1, auto`;
+}
+
+document.documentElement.style.setProperty('--cur-arrow', cursorValue(CURSOR_ARROW));
+document.documentElement.style.setProperty('--cur-pointer', cursorValue(pointerArt()).replace(', auto', ', pointer'));
+
+let fxOff = false;  // 손님이 꾸밈 효과를 껐는지 (applyMouseFx가 맞춰 둬요)
+
+function applyMouseFx() {
+  fxOff = fxGuestOff();
+  document.body.classList.toggle('pixel-cursor', !fxOff && state.effects.cursor === 'pixel');
+}
+
+// 작은 도트 그림 하나를 화면 (x, y)에 띄우고, 애니메이션이 끝나면 지워요
+function spawnFxBit(rows, colors, px, x, y, className, vars = {}) {
+  const bit = el('span', `fx-bit ${className}`);
+  bit.innerHTML = pixelSvgText(rows, colors, px);  // 우리가 만든 그림이라 안전해요
+  bit.style.setProperty('--x', `${Math.round(x)}px`);
+  bit.style.setProperty('--y', `${Math.round(y)}px`);
+  Object.entries(vars).forEach(([name, value]) => bit.style.setProperty(name, value));
+  bit.addEventListener('animationend', () => bit.remove());
+  document.body.append(bit);
+  setTimeout(() => bit.remove(), 1500);  // 혹시 애니메이션이 안 끝나도 치워요
+}
+
+const HEART_COLORS = [
+  { '#': '#7b5ae0' }, { '#': '#49ace0' }, { '#': '#c8b6fa' }, { '#': '#ff9ecb' },
+];
+const STAR_COLORS = [{ '#': '#ffd84a' }, { '#': '#ff9ecb' }, { '#': '#c8b6fa' }, { '#': '#8fd3f4' }];
+
+// 누른 자리에서 톡 터지기
+document.addEventListener('pointerdown', (event) => {
+  if (fxOff || state.effects?.click === 'off' || !state.effects) return;
+  if (event.button > 0) return;  // 오른쪽 단추는 빼고
+  const hearts = state.effects.click === 'hearts';
+  const count = 6;
+  const turn = Math.random() * Math.PI * 2;
+  for (let i = 0; i < count; i += 1) {
+    const angle = turn + (i / count) * Math.PI * 2;
+    const dist = 22 + Math.random() * 14;
+    spawnFxBit(
+      hearts ? PIXEL_HEART : PIXEL_STAR,
+      (hearts ? HEART_COLORS : STAR_COLORS)[i % 4],
+      2,
+      event.clientX, event.clientY, 'fx-burst',
+      { '--dx': `${Math.round(Math.cos(angle) * dist)}px`, '--dy': `${Math.round(Math.sin(angle) * dist)}px` },
+    );
+  }
+}, { passive: true });
+
+// 따라다니는 반짝이 (마우스만, 너무 많이 생기지 않게 조금씩)
+let lastTrail = { x: 0, y: 0, t: 0 };
+document.addEventListener('pointermove', (event) => {
+  if (fxOff || !state.effects?.trail || event.pointerType !== 'mouse') return;
+  const now = performance.now();
+  const moved = Math.hypot(event.clientX - lastTrail.x, event.clientY - lastTrail.y);
+  if (now - lastTrail.t < 45 || moved < 12) return;
+  lastTrail = { x: event.clientX, y: event.clientY, t: now };
+  if (document.querySelectorAll('.fx-trail').length > 24) return;
+  spawnFxBit(PIXEL_SPARK, STAR_COLORS[Math.floor(Math.random() * 4)], 2,
+    event.clientX + 10, event.clientY + 14, 'fx-trail');
+}, { passive: true });
+
+
 /* ---------- 18. 시작하기 ---------- */
 
 function renderAll() {
@@ -5075,6 +6071,7 @@ function renderAll() {
   renderFreeText('side-text', 'side', '나를 자유롭게 소개해요');
   renderProfilePhoto();
   renderFreeText('welcome-text', 'welcome', '손님에게 하고 싶은 인사');
+  renderMiniroom();
   renderNews();
   renderRows('now-rows', 'now', 'list');
   renderRows('profile-rows', 'profileRows', 'table');
@@ -5087,10 +6084,12 @@ function renderAll() {
   renderBanners();
   renderBoard();
   renderGuestbook();
+  renderCapsules();
   renderCalendar();
   renderBgm();
   renderDday();
   renderClicker();
+  renderEffectSetting();
 }
 
 // 저장된 내용의 모양이 기본 내용과 같은지 확인해요 (망가진 데이터 대비)
@@ -5137,6 +6136,9 @@ async function init() {
   applyBackground();
   normalizeNostalgia();
   normalizeCalendar();
+  normalizeEffects();
+  applyEffects();
+  normalizeMiniroom();
   state.guestbook = [];
 
   // 주소 뒤에 # 없이 들어왔으면 인트로부터 (이미지가 없으면 바로 홈)
@@ -5158,9 +6160,11 @@ async function init() {
   updateOwnerUI();
 
   renderAll();
+  noteSeen();
   scrollToDiaryFocus();
   countVisit();
   reloadGuestbook();
+  reloadCapsules();
   reloadComments();
   setupPlayer();  // 곡이 있으면 유튜브 화면을 미리 준비해 둬요 (누르면 바로 나오게)
 }

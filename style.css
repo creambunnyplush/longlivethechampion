@@ -2044,6 +2044,67 @@ button.ns-photo { cursor: zoom-in; }
   word-break: break-word;
 }
 
+/* 방명록 비밀글 */
+.gb-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.gb-secret {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: auto;
+  font-size: 11px;
+  color: var(--purple-deep);
+  cursor: pointer;
+}
+
+.gb-secret[hidden] { display: none; }
+
+.gb-secret input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--purple);
+  cursor: pointer;
+}
+
+.gb-secret-icon,
+.lock-badge svg { display: block; color: var(--purple); }
+
+.gb-who {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--purple-deep);
+  background: var(--purple-soft);
+  border: 1px solid var(--purple-line);
+}
+
+.gb-entry.is-secret .gb-head {
+  background: var(--purple-soft);
+  border-bottom-color: var(--purple-line);
+}
+
+.gb-entry.is-secret { --bc: var(--purple-line); }
+
+.gb-locked { color: var(--muted); }
+
 /* 댓글 (방명록 · 사진 · 게시판 글) */
 .gb-entry .comments { padding: 0 12px 8px; }
 .gb-entry .comments:empty { display: none; }
@@ -3671,3 +3732,405 @@ body.has-bg-image .intro-text {
   .cal-more { font-size: 9px; line-height: 10px; }
   .cal-form-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------- 계절 효과 · 마우스 꾸미기 ----------
+   계절 효과는 화면 맨 위 투명한 캔버스에 그려요 (누르는 건 그대로 아래로 지나가요). */
+.season-layer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 150;
+  pointer-events: none;
+}
+
+/* 도트 화살표 마우스: 평소엔 화살표, 누를 수 있는 곳은 하트 화살표, 글 쓰는 칸은 원래 글자 커서 */
+body.pixel-cursor,
+body.pixel-cursor * { cursor: var(--cur-arrow); }
+
+body.pixel-cursor :is(a[href], button:not(:disabled), [role="button"], [role="slider"], summary, select,
+  label:has(input[type="checkbox"]), input[type="checkbox"], input[type="radio"], input[type="file"], input[type="color"],
+  .thumb, .photo-card, .cal-cell, .swatch, .tab, .news-link, .cat-chip, .post-title, .gb-secret,
+  .bgm-progress, .bgm-track-btn, .clicker-stage, .intro),
+body.pixel-cursor :is(a[href], button:not(:disabled), [role="button"], .photo-card, .thumb, .cal-cell, .clicker-stage) * {
+  cursor: var(--cur-pointer);
+}
+
+body.pixel-cursor :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]), textarea, [contenteditable="true"], [contenteditable="true"] *) {
+  cursor: text;
+}
+
+/* 누를 때 톡 터지는 도트 그림 · 따라다니는 반짝이 */
+.fx-bit {
+  position: fixed;
+  left: var(--x);
+  top: var(--y);
+  z-index: 160;
+  display: block;
+  line-height: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.fx-bit svg { display: block; }
+
+.fx-burst { animation: fx-burst 0.62s steps(7) forwards; }
+
+@keyframes fx-burst {
+  0%   { transform: translate(-50%, -50%) scale(0.6); opacity: 1; }
+  60%  { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1); opacity: 0; }
+}
+
+.fx-trail { animation: fx-trail 0.55s steps(5) forwards; }
+
+@keyframes fx-trail {
+  0%   { transform: translate(-50%, -50%); opacity: 1; }
+  100% { transform: translate(-50%, calc(-50% + 10px)); opacity: 0; }
+}
+
+/* ---------- 방명록 · 타임캡슐 오가기 단추 ---------- */
+.gb-switch {
+  display: flex;
+  gap: 6px;
+  margin: -4px 0 12px;
+}
+
+.gb-switch-btn {
+  padding: 1px 10px;
+  font-size: 11px;
+  color: var(--sky-deep);
+  text-decoration: none;
+  background: #fff;
+  border: 2px solid var(--line);
+}
+
+.gb-switch-btn:hover { color: var(--purple); border-color: var(--purple-line); }
+
+.gb-switch-btn[aria-current="page"] {
+  color: #fff;
+  background: var(--purple);
+  border-color: var(--purple-deep);
+}
+
+.gb-secret svg { display: block; flex: none; color: var(--purple); }
+
+/* ---------- 타임캡슐 편지 ---------- */
+.capsule-form textarea { min-height: 96px; }
+
+.capsule-date-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.capsule-date-row .field-label { font-size: 11px; color: var(--purple-deep); }
+.capsule-form .capsule-date { max-width: 160px; }
+
+.capsule-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.capsule-head {
+  margin: 18px 0 8px;
+  font-size: 11px;
+  color: var(--purple);
+}
+
+/* 잠긴 편지: 봉투 */
+.capsule-envs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 10px;
+}
+
+.capsule-env {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  padding: 10px 6px 8px;
+  text-align: center;
+  background: var(--sky-soft);
+  border: 2px dashed var(--line);
+}
+
+.capsule-env-art { display: block; line-height: 0; margin-bottom: 4px; }
+.capsule-env-art svg { display: block; }
+
+.capsule-from {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  font-weight: 700;
+  color: var(--sky-deep);
+  word-break: break-word;
+}
+
+.capsule-open {
+  margin: 0;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.capsule-dday {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--purple);
+}
+
+.capsule-env .gb-del { margin: 2px 0 0; }
+
+/* 열린 편지: 줄 쳐진 편지지 */
+.capsule-letters {
+  display: grid;
+  gap: 12px;
+}
+
+.capsule-letter {
+  background:
+    repeating-linear-gradient(180deg, transparent 0 21px, #e3f1fb 21px 22px),
+    #fffdf6;
+  border: 2px solid var(--line);
+  border-left: 6px solid var(--purple-line);
+}
+
+.capsule-letter.is-secret { border-left-color: var(--purple); }
+
+.capsule-letter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 4px 10px;
+  background: var(--sky-soft);
+  border-bottom: 2px solid var(--line);
+}
+
+.capsule-letter-head .capsule-from { justify-content: flex-start; }
+
+.capsule-letter-date {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.capsule-letter-body {
+  margin: 0;
+  padding: 8px 12px 12px;
+  line-height: 22px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ---------- 망향추종: 캐릭터 한마디 (말 걸기 → 말풍선) ---------- */
+.ns-line {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 2px dashed var(--ns-line, var(--line));
+}
+
+.ns-line-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ns-deep, var(--sky-deep));
+}
+
+.ns-line-btn svg { display: block; color: var(--ns-main, var(--purple)); }
+
+.ns-line-bubble {
+  position: relative;
+  max-width: 100%;
+  margin: 2px 0 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--ns-deep, var(--text));
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #fff;
+  box-shadow:
+    0 -2px 0 0 var(--ns-main, var(--purple)),
+    0 2px 0 0 var(--ns-main, var(--purple)),
+    -2px 0 0 0 var(--ns-main, var(--purple)),
+    2px 0 0 0 var(--ns-main, var(--purple)),
+    4px 4px 0 0 var(--ns-line, var(--purple-line));
+}
+
+/* 말풍선 꼬리 (위쪽, 단추 쪽을 가리켜요) */
+.ns-line-bubble::before {
+  content: '';
+  position: absolute;
+  left: calc(50% - 4px);
+  top: -8px;
+  width: 8px;
+  height: 6px;
+  background: var(--ns-main, var(--purple));
+  clip-path: polygon(0 100%, 100% 100%, 50% 0);
+}
+
+.ns-line-bubble[hidden] { display: none; }
+
+.ns-line-bubble.is-pop { animation: ns-pop 0.28s steps(4); }
+
+@keyframes ns-pop {
+  0%   { transform: translateY(4px) scale(0.85); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+
+/* ---------- 목록 나누기 (쪽 번호) ---------- */
+.pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 14px 0 4px;
+}
+
+.gallery .pager { grid-column: 1 / -1; }
+
+.pager-btn {
+  min-width: 24px;
+  padding: 1px 6px;
+  text-align: center;
+}
+
+/* 지금 보는 쪽은 보라색으로 (눌리지 않게 꺼 뒀지만 흐리지 않게) */
+.pager-btn[aria-current="page"],
+.pager-btn[aria-current="page"]:disabled {
+  --bc: var(--purple-deep);
+  --inset: 0 0 0 0 transparent;
+  opacity: 1;
+  color: #fff;
+  background: var(--purple);
+}
+
+/* ---------- 새 글 표시 ---------- */
+/* 3일 안에 올라온 글: 분홍 네모 안에 하얀 도트 N (누구에게나) */
+.new-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  margin-left: 4px;
+  vertical-align: -1px;
+  color: #fff;
+  background: #ff5a8a;
+  box-shadow: inset -1px -1px 0 #d83d6c;
+}
+
+.new-badge svg { display: block; width: 6px; height: 6px; }
+
+/* 주인장이 아직 못 본 것 */
+.unseen-chip {
+  flex: none;
+  padding: 0 4px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.5px;
+  color: #fff;
+  background: var(--purple);
+}
+
+.comment-cnt.is-new { color: #e0457b; font-weight: 700; }
+
+/* 메뉴 탭의 분홍 숫자 점 */
+.tab { position: relative; }
+
+.tab-new {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 1;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  font-size: 9px;
+  line-height: 16px;
+  letter-spacing: 0;
+  text-align: center;
+  writing-mode: horizontal-tb;
+  color: #fff;
+  background: #ff5a8a;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+/* ---------- 미니룸 (홈) ----------
+   방 그림은 miniroom.js가 정수 배로 키워서 그려요. 여기서는 테두리와 꾸미는 칸만 꾸며요. */
+.miniroom-sec { margin-bottom: 20px; }
+
+.miniroom {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.miniroom-canvas {
+  display: block;
+  max-width: 100%;
+  background: #07060d;
+  image-rendering: pixelated;
+  box-shadow:
+    0 -2px 0 0 #29253b,
+    0 2px 0 0 #29253b,
+    -2px 0 0 0 #29253b,
+    2px 0 0 0 #29253b,
+    4px 6px 0 0 var(--shade-paper);
+}
+
+.miniroom-canvas.is-editing { outline: 2px dashed var(--purple); outline-offset: 4px; }
+.miniroom-canvas.is-editing:focus-visible { outline-style: solid; }
+body.pixel-cursor .miniroom-canvas.is-over-item { cursor: var(--cur-pointer); }
+.miniroom-canvas.is-over-item { cursor: grab; }
+
+.miniroom-edit { margin-top: 14px; }
+.miniroom-edit:empty { display: none; }
+
+/* 소품 넣기 단추 (견본 그림 + 이름) */
+.room-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 6px;
+}
+
+.room-pick {
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 4px;
+  min-height: 64px;
+  padding: 6px 4px;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--sky-deep);
+  background: #fff;
+  border: 2px solid var(--line);
+  cursor: pointer;
+}
+
+.room-pick:hover { border-color: var(--purple-line); color: var(--purple); }
+.room-pick:active { transform: translate(1px, 1px); }
+
+.room-pick-img {
+  display: block;
+  max-width: 100%;
+  image-rendering: pixelated;
+  box-shadow: 0 0 0 1px #29253b;
+}
+
+.room-pick-name { word-break: keep-all; text-align: center; }
