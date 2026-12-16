@@ -3986,6 +3986,9 @@ body.pixel-cursor :is(input:not([type="checkbox"], [type="radio"], [type="file"]
 
 .ns-line-bubble.is-pop { animation: ns-pop 0.28s steps(4); }
 
+/* 10초 지나면 들어갈 때와 거꾸로 스르륵 사라져요 */
+.ns-line-bubble.is-out { animation: ns-pop 0.28s steps(4) reverse forwards; }
+
 /* 캐릭터 사진을 누르면: 사진 위쪽에 말풍선이 겹쳐 떠요 (꼬리는 아래, 사진 쪽을 가리켜요) */
 .ns-quip-pic {
   position: relative;
