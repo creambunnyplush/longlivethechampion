@@ -3,9 +3,12 @@
    파이널판타지14 황금의 유산의 도시 "솔루션 나인" 느낌
    (별 없는 남보라 안개 하늘 · 가운데 탑 "레졸루션"과 계단 광장 · V자로 둘러싼 마천루 · 휘어진 청록 고가도로 ·
     분홍 격자 외벽 · 청록 홀로 간판 · 상가 "넥서스 아케이드"의 층층 발코니와 하얀 점 불빛 ·
-    술집 광장 "네온 슈타인"의 빛나는 테이블과 네모 스툴 · 노란 빛기둥)에
-   아르카디온의 그랜드 챔피언 "더 타이런트" 컨셉
-   (청록 빛 큰 도끼 · 보라 망토 · CHAMPION / IRON FIST 네온 · 네온 왕관 · 콜로세움 "타이런트 링")을 더한 방이에요.
+    술집 광장 "네온 스타인"의 빛나는 테이블과 네모 스툴 · 노란 빛기둥)과
+   격투 경기장 "아르카디온 소사이어티"(두 층 관중석의 응원봉 물결 · LED 띠 전광판 · 중계 화면 · 선수 입장문 · 네온 링),
+   그리고 아르카디온의 그랜드 챔피언 "더 타이런트"
+   (청록 빛 큰 도끼 · 보라 망토 · CHAMPION / IRON FIST 네온 · 네온 왕관 · 챔피언 벨트)를 담은 방이에요.
+   가구는 파판14 하우징의 솔루션 나인 · 에버킵풍 가구(Vending Machine Nine · Everkeep Sofa · Everkeep Platform Bed ·
+   Everkeep Mixing Booth · Origenics Chair 등)를 떠올리며 그렸어요.
    전부 도트(픽셀)로 그린 팬 그림이에요.
 
    · 방은 가로 188칸 × 세로 112칸짜리 작은 그림이에요. 화면에는 한 칸을 정수 배로 키워서 또렷하게 보여 줘요.
@@ -403,7 +406,8 @@ function cityPano(kind) {
 /* ---------- 소품 ----------
    layer: wall(뒷벽에 걸기) · floor(바닥에 두기) · rug(바닥에 깔기, 늘 맨 아래)
    flip: false 이면 좌우로 안 뒤집혀요 (글자가 있거나 좌우가 똑같은 것)
-   순서: 타이런트 소품 → 솔루션 나인 소품 → 그 밖의 가구 (꾸미기 칸에도 이 순서로 나와요) */
+   순서: 레졸루션 광장 → 넥서스 아케이드 → 네온 스타인 → 집 가구(파판14 하우징 에버킵풍) → 아르카디온 소사이어티(더 타이런트)
+   (꾸미기 칸에도 이 순서로 나와요) */
 const ROOM_ITEMS = {
   window: {
     name: '큰 창문 (레졸루션 야경)', layer: 'wall', w: 56, h: 34, flip: false,
@@ -418,6 +422,552 @@ const ROOM_ITEMS = {
       // 유리에 비친 빛 (사선)
       for (let i = 0; i < 5; i += 1) d.p(5 + i, 7 - i, 'rgba(255,255,255,0.14)');
       for (let i = 0; i < 3; i += 1) d.p(33 + i, 6 - i, 'rgba(255,255,255,0.12)');
+    },
+  },
+  hoverCar: {
+    name: '전시용 보라 호버카', layer: 'floor', w: 40, h: 16, flip: true,
+    draw(d, t) {
+      const bob = Math.sin(t * 1.8) > 0 ? 0 : 1;
+      const glow = Math.sin(t * 3) > 0 ? RC.pink : '#b8329a';
+      // 둥근 전시대
+      d.r(6, 12, 28, 1, '#40389a'); d.r(4, 13, 32, 1, RC.cyan); d.r(4, 14, 32, 2, '#1a1742');
+      // 차 (오른쪽이 앞)
+      d.r(14, bob + 1, 12, 1, '#a78bfa');
+      d.r(12, bob + 2, 16, 3, '#6d28d9');
+      d.r(14, bob + 2, 5, 2, '#7dd3fc'); d.r(20, bob + 2, 6, 2, '#7dd3fc'); d.p(14, bob + 2, '#e0f2fe');
+      d.r(3, bob + 5, 34, 4, '#7c3aed'); d.r(3, bob + 5, 34, 1, '#a78bfa');
+      d.r(37, bob + 6, 2, 2, '#7c3aed'); d.p(38, bob + 6, '#ffffff');
+      d.r(1, bob + 6, 2, 2, '#5b21b6'); d.p(1, bob + 6, RC.pink);
+      d.r(3, bob + 8, 34, 1, '#4c1d95');
+      d.r(10, bob + 6, 18, 1, '#c4b5fd');
+      d.r(6, bob + 9, 28, 1, glow);
+    },
+  },
+  planter: {
+    // 광장 군데군데 놓인 유리 화단과 나무 (동글동글 겹친 잎 · 반투명 유리벽 · 청록 바닥 빛)
+    name: '유리 화단 (나무)', layer: 'floor', w: 26, h: 34, flip: true,
+    draw(d, t) {
+      [[13, 8, 7], [7, 12, 5], [19, 12, 5], [10, 5, 4], [16, 4, 4], [13, 14, 5]].forEach(([bx, by, r], k) => {
+        for (let y = -r; y <= r; y += 1) {
+          for (let x = -r; x <= r; x += 1) {
+            const dd = Math.hypot(x, y * 1.1);
+            if (dd > r) continue;
+            const lit = x + y < -r * 0.3;                       // 왼쪽 위가 밝아요
+            let c = lit ? '#4ade80' : '#22a052';
+            if (dd > r - 1) c = '#166534';
+            else if (roomHash(bx + x * 3, by + y + k * 9) < 0.12) c = lit ? '#86efac' : '#15803d';
+            d.p(bx + x, by + y, c);
+          }
+        }
+      });
+      d.r(12, 18, 2, 6, '#5b3a24'); d.p(11, 19, '#5b3a24'); d.p(14, 20, '#5b3a24');  // 줄기
+      d.r(3, 24, 20, 2, '#3b2a1e');                              // 흙
+      d.r(2, 23, 22, 8, 'rgba(150,220,255,0.2)');                // 유리벽
+      d.r(2, 23, 22, 1, '#b5f5ff');
+      [2, 9, 16, 23].forEach((x) => d.r(x, 24, 1, 7, 'rgba(181,245,255,0.55)'));
+      d.r(1, 31, 24, 2, '#2a2266'); d.r(1, 31, 24, 1, '#463c94');  // 받침
+      d.r(2, 33, 22, 1, Math.sin(t * 2) > 0 ? RC.cyan : RC.cyanD);
+    },
+  },
+  neonPillar: {
+    name: '분홍 네온 기둥', layer: 'floor', w: 8, h: 52, flip: false,
+    draw(d, t) {
+      const pulse = Math.sin(t * 2) > 0;
+      d.r(1, 0, 6, 2, '#2a2660');                                  // 위 마개
+      d.r(1, 2, 6, 46, '#16143a'); d.r(1, 2, 1, 46, '#2a2660');
+      d.r(2, 2, 1, 46, '#6e1a5e'); d.r(5, 2, 1, 46, '#6e1a5e');     // 분홍 번짐
+      d.r(3, 2, 2, 46, pulse ? RC.pink : '#f03cbc');               // 네온 관
+      d.r(3, 2, 1, 46, '#ffb8ec');                                 // 밝은 심
+      d.r(0, 48, 8, 3, '#2a2266'); d.r(0, 48, 8, 1, '#463c94');     // 받침
+      d.r(1, 51, 6, 1, 'rgba(255,69,200,0.35)');
+    },
+  },
+  beamLight: {
+    // 바닥 조명에서 위로 넓게 퍼지는 노란 빛기둥 (반투명이라 뒤가 비쳐요) + 떠오르는 빛 알갱이
+    name: '노란 빛기둥 조명', layer: 'floor', w: 24, h: 46, flip: false,
+    draw(d, t) {
+      for (let y = 0; y < 39; y += 1) {
+        const hw = 1.5 + (39 - y) * 0.27;
+        const x0 = Math.round(12 - hw);
+        const x1 = Math.round(12 + hw);
+        d.r(x0, y, x1 - x0, 1, 'rgba(253,224,71,0.13)');
+        d.r(11, y, 2, 1, 'rgba(255,250,210,0.16)');
+        d.p(x0, y, 'rgba(255,247,176,0.32)'); d.p(x1 - 1, y, 'rgba(255,247,176,0.32)');
+      }
+      for (let k = 0; k < 5; k += 1) {
+        const yy = 37 - Math.floor((t * 6 + k * 8) % 37);
+        const xx = 12 + Math.round(Math.sin(k * 2.1 + t) * (1 + (37 - yy) * 0.2));
+        d.p(xx, yy, 'rgba(255,255,230,0.75)');
+      }
+      d.r(10, 38, 4, 1, '#fff7b0'); d.r(9, 39, 6, 1, RC.yel);       // 빛이 나오는 곳
+      d.r(7, 40, 10, 3, '#1d1748'); d.r(7, 40, 10, 1, '#3a3280');   // 조명 장치
+      d.r(6, 43, 12, 2, '#120e30'); d.r(8, 45, 8, 1, 'rgba(253,224,71,0.3)');
+    },
+  },
+  streetLamp: {
+    // 광장 가로등: 가는 기둥 위로 가로 빛막대, 기둥 가운데 청록 빛고리
+    name: '솔루션 나인 가로등', layer: 'floor', w: 12, h: 52, flip: true,
+    draw(d, t) {
+      d.r(0, 4, 12, 2, 'rgba(126,232,255,0.18)');                  // 빛막대 아래로 번지는 빛
+      d.r(0, 0, 12, 3, '#2a2d5a'); d.r(0, 0, 12, 1, '#4a4fa8');
+      d.r(1, 3, 10, 1, '#eaf6ff');                                  // 빛막대
+      d.r(5, 4, 2, 44, '#1d1a4e'); d.r(5, 4, 1, 44, '#3a3480');      // 기둥
+      const ring = Math.sin(t * 2.2) > 0 ? '#7ee8ff' : RC.cyan;
+      d.r(4, 22, 4, 2, ring); d.r(4, 22, 4, 1, '#e0faff');
+      d.r(3, 48, 6, 3, '#2a2266'); d.r(3, 48, 6, 1, '#463c94');      // 받침
+      d.r(2, 51, 8, 1, 'rgba(34,211,238,0.3)');
+    },
+  },
+  crystal: {
+    // 도시 한가운데 떠 있는 푸른 크리스탈 (둥둥 떠오르고, 둘레를 빛 알갱이가 돌아요)
+    name: '에테라이트 크리스탈', layer: 'floor', w: 18, h: 40, flip: false,
+    draw(d, t) {
+      const bob = Math.round(Math.sin(t * 1.6) * 1.5);
+      d.r(7, 30, 4, 4, 'rgba(34,211,238,0.22)');                   // 위로 솟는 빛
+      d.r(3, 34, 12, 2, '#2a2266'); d.r(3, 34, 12, 1, '#463c94');   // 받침대
+      d.r(1, 36, 16, 3, '#1d1748'); d.r(1, 36, 16, 1, '#3a3280');
+      d.r(2, 39, 14, 1, 'rgba(34,211,238,0.35)');
+      const top = 2 + bob;
+      for (let y = 0; y < 26; y += 1) {
+        const hw = Math.round((y < 17 ? y / 17 : (26 - y) / 9) * 5);
+        for (let x = -hw; x <= hw; x += 1) {
+          let c = x < 0 ? '#7dd3fc' : x === 0 ? '#e0f7ff' : '#2b8fd6';  // 왼쪽 밝은 면 · 가운데 모서리 · 오른쪽 어두운 면
+          if (x === -hw || x === hw) c = '#1e5aa8';
+          d.p(9 + x, top + y, c);
+        }
+      }
+      if ((t * 1.5) % 2 < 0.3) d.p(7, top + 9, '#ffffff');           // 반짝
+      for (let k = 0; k < 3; k += 1) {                                // 둘레를 도는 빛 알갱이
+        const a = t * 2 + k * 2.09;
+        d.p(Math.round(9 + Math.cos(a) * 8), Math.round(top + 15 + Math.sin(a) * 2), 'rgba(181,245,255,0.9)');
+      }
+    },
+  },
+  circuitCube: {
+    // 공식 그림 속 하늘에 둥둥 떠 있는 네모 구조물: 남보라 큐브에 주황 회로 빛이 흘러요
+    name: '떠 있는 회로 큐브', layer: 'wall', w: 18, h: 21, flip: true,
+    draw(d, t) {
+      const bob = Math.round(Math.sin(t * 1.4) * 1.5) + 1;
+      const run = Math.floor(t * 6);
+      for (let y = 0; y <= 16; y += 1) {
+        for (let x = 1; x <= 17; x += 1) {
+          const ax = Math.abs(x - 9);
+          const topEdge = ax / 2;
+          if (y < topEdge || y > 16 - topEdge) continue;
+          let c;
+          const rim = y <= topEdge + 0.5 || y >= 16 - topEdge - 0.5 || ax === 8;   // 바깥 테두리
+          if (y <= 8 - topEdge) {                                   // 윗면
+            c = rim || y >= 8 - topEdge - 0.5 ? '#b4b8f4' : '#6a70d4';
+            if (ax === 0 && y > 1 && y < 7) c = '#f59e0b';
+          } else {
+            const left = x < 9;
+            const v = y - (8 - topEdge);                            // 옆면 안에서 위에서 몇 칸
+            c = rim ? '#8c90e2' : left ? '#4a50b4' : '#363b92';
+            if (x === 9) c = '#b4b8f4';                             // 앞 모서리
+            const lane = v === 3 || v === 6;
+            if (lane && roomHash(Math.floor(ax / 2) + (left ? 0 : 9), v) < 0.7) {
+              c = (ax + run) % 7 === 0 ? '#fff1a8' : '#f59e0b';    // 주황 회로 (빛이 흘러가요)
+            }
+          }
+          d.p(x, y + bob, c);
+        }
+      }
+    },
+  },
+  holoGlyph: {
+    // 거리의 청록 홀로 간판 (글자는 지어낸 말이 아니라 좌우 대칭 무늬예요). 가끔 지지직
+    name: '청록 홀로 간판', layer: 'wall', w: 13, h: 29, flip: false,
+    draw(d, t) {
+      const on = neonOn(t, 21);
+      d.r(0, 0, 13, 29, on ? 'rgba(34,211,238,0.14)' : 'rgba(34,211,238,0.05)');
+      const frame = on ? '#2fb8d8' : '#0f4c5c';
+      d.r(0, 0, 3, 1, frame); d.r(0, 0, 1, 3, frame); d.r(10, 0, 3, 1, frame); d.r(12, 0, 1, 3, frame);
+      d.r(0, 28, 3, 1, frame); d.r(0, 26, 1, 3, frame); d.r(10, 28, 3, 1, frame); d.r(12, 26, 1, 3, frame);
+      const c = on ? '#5ee9f7' : '#0f4c5c';
+      for (let k = 0; k < 3; k += 1) {
+        const ox = 2;
+        const oy = 2 + k * 9;
+        const lit = (gx, gy) => roomHash(Math.min(gx, 4 - gx) + k * 11 + 3, gy + k * 5) < 0.55;
+        for (let gy = 0; gy < 4; gy += 1) {
+          for (let gx = 0; gx < 5; gx += 1) {
+            if (!lit(gx, gy)) continue;
+            d.p(ox + gx * 2, oy + gy * 2, c);
+            if (gx < 4 && lit(gx + 1, gy)) d.p(ox + gx * 2 + 1, oy + gy * 2, c);
+            if (gy < 3 && lit(gx, gy + 1)) d.p(ox + gx * 2, oy + gy * 2 + 1, c);
+          }
+        }
+      }
+    },
+  },
+  bigScreen: {
+    // 넥서스 아케이드처럼 벽에 건 큰 화면: 위아래 테에 하얀 점 불빛, 화면엔 노을빛 + 행성 + 소리 막대
+    name: '대형 전광판', layer: 'wall', w: 36, h: 22, flip: false,
+    draw(d, t) {
+      d.r(0, 0, 36, 22, '#2a2f6e'); d.r(1, 1, 34, 20, '#05061a');
+      for (let x = 1; x < 35; x += 2) { d.p(x, 0, '#e8ecff'); d.p(x, 21, '#e8ecff'); }
+      const sky = ['#20145e', '#2c1872', '#3a1d84', '#4b2294', '#5e27a2', '#7430ad', '#8a38b3', '#a13fb6',
+        '#b848b6', '#cc55b4', '#dc66b4', '#e67ab8', '#ee8fbe', '#f4a6c6', '#f7bcd0', '#f9cfd9', '#fbe0e3', '#fdeeee'];
+      sky.forEach((c, y) => d.r(2, 2 + y, 32, 1, c));
+      // 천천히 떠오르는 고리 행성
+      const py = 9 + Math.round(Math.sin(t * 0.7) * 2);
+      for (let y = -3; y <= 3; y += 1) for (let x = -3; x <= 3; x += 1) if (Math.hypot(x, y) <= 3.3) d.p(24 + x, py + y, x + y < -1 ? '#ffd8f0' : '#ff8fd8');
+      d.r(19, py, 11, 1, '#7ee8ff');
+      // 아래쪽 소리 막대
+      for (let x = 2; x < 34; x += 1) {
+        if (x % 3 === 1) continue;
+        const bar = 1 + Math.floor(roomHash(Math.floor(x / 3), Math.floor(t * 5)) * 5);
+        for (let k = 0; k < bar; k += 1) d.p(x, 19 - k, k === bar - 1 ? '#ffffff' : '#7c3aed');
+      }
+      const scan = Math.floor(t * 6) % 26;
+      if (scan < 18) d.r(2, 2 + scan, 32, 1, 'rgba(255,255,255,0.16)');
+    },
+  },
+  loungeCounter: {
+    // 넥서스 아케이드의 둥근 카운터: 가운데가 앞으로 휘고, 윗면은 연보라, 앞면엔 하얀 점 불빛 줄
+    name: '곡선 라운지 카운터', layer: 'floor', w: 50, h: 17, flip: true,
+    draw(d, t) {
+      const chase = Math.floor(t * 3);
+      for (let x = 0; x < 50; x += 1) {
+        const k = (x - 24.5) / 24.5;
+        const top = Math.round(4 * k * k);                         // 양 끝이 뒤쪽(위)으로
+        d.p(x, top, '#d9d4ff'); d.p(x, top + 1, '#a8a0e0'); d.p(x, top + 2, '#8e86c8');
+        d.r(x, top + 3, 1, 9, '#16143a');
+        if (x % 2 === 0) d.p(x, top + 4, (x / 2 + chase) % 7 ? '#f4f6ff' : '#8e96d8');
+        d.p(x, top + 11, '#7c3aed');
+        d.p(x, top + 12, 'rgba(124,58,237,0.35)');
+      }
+      d.r(22, 7, 6, 3, '#0b5566'); d.r(23, 8, 4, 1, RC.cyan);        // 앞면 작은 홀로 화면
+    },
+  },
+  vendingNine: {
+    // 파판14 하우징 "Vending Machine Nine"(솔루션 나인에서 파는 큼직한 자판기) 느낌:
+    // 묵직한 몸통, 환한 음료 진열창, 오른쪽 조작판, 위엔 9 간판
+    name: '솔루션 나인 자판기', layer: 'floor', w: 22, h: 36, flip: true,
+    draw(d, t) {
+      d.r(1, 35, 20, 1, 'rgba(34,211,238,0.25)');
+      d.r(2, 0, 18, 1, '#3a3480');
+      d.r(1, 1, 20, 34, '#1d1a4e');
+      d.r(1, 1, 1, 34, '#3a3480'); d.r(20, 1, 1, 34, '#120f33');
+      d.r(2, 2, 18, 5, '#0b5566'); d.r(2, 2, 18, 1, RC.cyanL);       // 위 간판
+      d.text('9', 9, 2, '#e0faff');
+      // 음료 진열창
+      for (let y = 8; y <= 24; y += 1) d.r(2, y, 10, 1, y < 16 ? '#4a72d8' : '#3a5cc0');
+      const cans = ['#ff6fd6', '#7ee8ff', '#fde047', '#a3e635', '#c4b5fd', '#fb923c'];
+      [9, 14, 19].forEach((cy, row) => {
+        [3, 6, 9].forEach((cx, k) => {
+          const c = cans[Math.floor(roomHash(k + row * 3, 41) * cans.length)];
+          d.r(cx, cy, 2, 4, c); d.r(cx, cy, 2, 1, '#ffffff'); d.r(cx, cy + 2, 2, 1, 'rgba(0,0,0,0.25)');
+        });
+        d.r(2, cy + 4, 10, 1, '#c4d0ff');                             // 선반
+      });
+      for (let i = 0; i < 6; i += 1) d.p(3 + i, 15 - i, 'rgba(255,255,255,0.3)');  // 유리 반사
+      d.r(12, 8, 1, 17, '#120f33');
+      // 조작판: 작은 화면 · 단추 · 동전 넣는 곳
+      d.r(13, 9, 6, 4, '#0b3a4a');
+      d.r(14, 10, 1 + (Math.floor(t * 2) % 4), 1, '#7ee8ff'); d.r(14, 11, 3, 1, '#2fb8d8');
+      const lit = Math.floor(t * 1.5) % 6;
+      for (let k = 0; k < 6; k += 1) d.p(14 + (k % 3) * 2, 14 + Math.floor(k / 3) * 2, k === lit ? RC.pink : '#c4d0ff');
+      d.r(15, 20, 3, 1, '#08071a'); d.p(16, 22, RC.cyan);
+      d.r(2, 25, 18, 1, Math.sin(t * 2.5) > 0 ? RC.pink : '#d93aae');  // 분홍 빛띠
+      d.r(3, 27, 16, 5, '#0a0920'); d.r(3, 27, 16, 1, '#2a2660');      // 꺼내는 곳
+      d.r(4, 30, 14, 1, 'rgba(126,232,255,0.35)');
+      d.r(1, 33, 20, 2, '#120f33');
+    },
+  },
+  displayShelf: {
+    // 넥서스 아케이드 가게의 유리 진열장: 빛나는 유리 선반에 작은 트로피 · 크리스탈 · 큐브 · 호버카 모형
+    name: '유리 진열장', layer: 'floor', w: 26, h: 36, flip: true,
+    draw(d, t) {
+      d.r(0, 0, 26, 30, '#2a2d5a');
+      for (let y = 1; y < 30; y += 1) d.r(2, y, 22, 1, y < 15 ? '#1d1848' : '#1a1640');
+      d.r(0, 0, 26, 1, '#4a4fa8');
+      [9, 19, 29].forEach((y) => { d.r(2, y, 22, 1, '#b5f5ff'); d.r(2, y + 1, 22, 1, 'rgba(34,211,238,0.3)'); });
+      // 1단: 금 트로피 · 청록 크리스탈 · 분홍 큐브
+      d.r(5, 3, 4, 2, RC.gold); d.r(4, 3, 1, 1, RC.gold); d.r(9, 3, 1, 1, RC.gold); d.r(6, 5, 2, 2, RC.goldD); d.r(5, 7, 4, 2, RC.gold);
+      d.p(5, 3, RC.goldL);
+      d.r(13, 4, 1, 5, '#7dd3fc'); d.r(12, 5, 3, 3, '#7dd3fc'); d.p(14, 6, '#2b8fd6'); d.p(13, 3, '#e0f7ff');
+      d.r(18, 5, 4, 4, '#ff6fd6'); d.r(18, 5, 4, 1, '#ffb8ec'); d.r(21, 6, 1, 3, '#b8329a');
+      // 2단: 보라 호버카 모형 · 노란 네모 등
+      d.r(5, 15, 6, 1, '#a78bfa'); d.r(3, 16, 11, 2, '#7c3aed'); d.r(6, 15, 3, 1, '#7dd3fc'); d.r(4, 18, 9, 1, RC.pink);
+      d.r(17, 14, 4, 4, RC.yel); d.r(17, 14, 4, 1, '#fff7b0'); d.r(16, 18, 6, 1, 'rgba(253,224,71,0.4)');
+      // 3단: 음료 캔 · 보라 구슬
+      ['#ff6fd6', '#7ee8ff', '#fde047', '#a3e635'].forEach((c, k) => { d.r(4 + k * 3, 24, 2, 5, c); d.r(4 + k * 3, 24, 2, 1, '#ffffff'); });
+      for (let y = -2; y <= 2; y += 1) for (let x = -2; x <= 2; x += 1) if (Math.hypot(x, y) <= 2.4) d.p(19 + x, 26 + y, x + y < 0 ? '#dcc2ff' : '#a855f7');
+      if ((t * 1.2) % 2 < 0.3) d.p(13, 4, '#ffffff');
+      d.r(0, 30, 26, 6, '#2a2266'); d.r(0, 30, 26, 1, '#463c94');      // 받침
+      d.r(2, 33, 22, 1, Math.sin(t * 2) > 0 ? RC.pink : '#d93aae');
+      d.r(0, 35, 26, 1, '#120e30');
+    },
+  },
+  holoProjector: {
+    // 홀로그램 투사기: 받침에서 올라온 빛 속에 철사 큐브가 빙글빙글 (모서리엔 주황 회로 점)
+    name: '홀로그램 투사기', layer: 'floor', w: 18, h: 26, flip: false,
+    draw(d, t) {
+      for (let y = 12; y < 21; y += 1) {
+        const hw = Math.round(1 + (21 - y) * 0.45);
+        d.r(9 - hw, y, hw * 2, 1, 'rgba(34,211,238,0.12)');
+      }
+      const a = t * 1.2;
+      const tilt = 0.5;
+      const pts = [];
+      for (const X of [-1, 1]) for (const Y of [-1, 1]) for (const Z of [-1, 1]) {
+        const x1 = X * Math.cos(a) - Z * Math.sin(a);
+        const z1 = X * Math.sin(a) + Z * Math.cos(a);
+        const y1 = Y * Math.cos(tilt) - z1 * Math.sin(tilt);
+        pts.push([9 + x1 * 4.4, 8 + y1 * 4.4]);
+      }
+      const line = ([x0, y0], [x1, y1], c) => {
+        const n = Math.max(1, Math.round(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+        for (let i = 0; i <= n; i += 1) d.p(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), c);
+      };
+      for (let i = 0; i < 8; i += 1) {
+        for (let j = i + 1; j < 8; j += 1) {
+          const diff = (i ^ j);
+          if (diff === 1 || diff === 2 || diff === 4) line(pts[i], pts[j], 'rgba(126,232,255,0.85)');
+        }
+      }
+      pts.forEach(([x, y]) => d.p(Math.round(x), Math.round(y), '#f59e0b'));
+      d.r(3, 21, 12, 1, '#463c94'); d.r(6, 21, 6, 1, Math.sin(t * 3) > 0 ? RC.cyanL : RC.cyan);
+      d.r(2, 22, 14, 2, '#1d1748'); d.r(3, 24, 12, 1, '#120e30');
+      d.r(3, 25, 12, 1, 'rgba(34,211,238,0.3)');
+    },
+  },
+  steinTable: {
+    // 네온 스타인(솔루션 나인의 술집 광장) 테이블: 앞 테두리가 분홍으로 빛나고, 위엔 노란 네모 등 · 청록 잔
+    name: '네온 스타인 테이블', layer: 'floor', w: 30, h: 16, flip: true,
+    draw(d, t) {
+      const edge = Math.sin(t * 2.4) > -0.3 ? RC.pink : '#d93aae';
+      d.r(4, 15, 22, 1, 'rgba(255,69,200,0.28)');                 // 바닥에 번진 분홍 빛
+      d.r(7, 14, 16, 1, 'rgba(255,69,200,0.4)');
+      d.r(11, 8, 8, 6, '#1d1748'); d.r(11, 8, 1, 6, '#3a3280'); d.r(18, 8, 1, 6, '#120e30');  // 받침 기둥
+      d.r(8, 13, 14, 2, '#2a2266'); d.r(8, 13, 14, 1, '#463c94');  // 받침판
+      d.r(3, 2, 24, 1, '#6f5fc0');                                // 상판 뒤 모서리
+      d.r(2, 3, 26, 2, '#3c2f7c'); d.r(5, 3, 7, 1, '#5a4aa8');    // 상판 윗면 + 반들반들 빛
+      d.r(1, 5, 28, 1, '#2e2468');
+      d.r(1, 6, 28, 1, edge);                                     // 빛나는 앞 테두리
+      d.r(2, 7, 26, 1, '#6e1a5e');
+      // 노란 네모 등 (위가 더 환해요)
+      d.r(5, 0, 3, 3, RC.yel); d.r(5, 0, 3, 1, '#fff7b0'); d.r(4, 2, 5, 1, 'rgba(253,224,71,0.35)');
+      // 청록 잔
+      d.r(21, 0, 2, 3, '#7ee8ff'); d.r(21, 0, 2, 1, '#e0faff'); d.p(23, 1, 'rgba(126,232,255,0.5)');
+    },
+  },
+  cubeStool: {
+    name: '네모 스툴 (네온 스타인)', layer: 'floor', w: 10, h: 11, flip: false,
+    draw(d) {
+      d.r(1, 10, 8, 1, 'rgba(255,69,200,0.3)');
+      d.r(1, 0, 8, 2, '#4a3f8e'); d.r(1, 0, 8, 1, '#7a6fcf');     // 윗면
+      d.r(1, 2, 8, 1, RC.pink);                                  // 분홍 모서리 빛
+      d.r(1, 3, 8, 6, '#221a52');
+      d.r(1, 3, 1, 6, '#c0349e'); d.r(8, 3, 1, 6, '#6e1a5e');     // 옆 모서리 빛
+      d.r(1, 9, 8, 1, '#120e30');
+    },
+  },
+  mixingBooth: {
+    // 파판14 하우징 "Everkeep Mixing Booth" 느낌의 DJ 부스: 턴테이블 두 개가 돌고, 앞판엔 소리 막대가 춤춰요
+    name: '믹싱 부스 (DJ)', layer: 'floor', w: 32, h: 20, flip: true,
+    draw(d, t) {
+      d.r(1, 19, 30, 1, 'rgba(255,69,200,0.3)');
+      [[7, 3], [25, 3]].forEach(([cx, cy], k) => {                // 턴테이블
+        d.r(cx - 4, cy - 1, 9, 3, '#141236'); d.r(cx - 3, cy - 2, 7, 1, '#141236'); d.r(cx - 3, cy + 2, 7, 1, '#141236');
+        d.r(cx - 2, cy - 1, 5, 3, '#2a2660'); d.p(cx, cy, '#c4d0ff');
+        const ang = t * 5 + k * 1.7;
+        d.p(cx + Math.round(Math.cos(ang) * 3), cy + Math.round(Math.sin(ang) * 1.4), '#ffffff');
+      });
+      d.r(13, 1, 6, 4, '#1d1a4e');                                 // 가운데 믹서
+      d.p(14, 2, '#c4d0ff'); d.p(16, 2, '#c4d0ff'); d.p(18, 2, '#c4d0ff');
+      d.r(14, 3 + (Math.floor(t * 2) % 2), 1, 1, RC.pink); d.r(17, 4 - (Math.floor(t * 3) % 2), 1, 1, RC.cyan);
+      d.r(0, 5, 32, 2, '#3a3480'); d.r(0, 5, 32, 1, '#5a52b0');     // 책상 윗판
+      d.r(1, 7, 30, 11, '#141236');                                // 앞판
+      d.r(1, 7, 30, 1, RC.pink);
+      for (let x = 3; x < 29; x += 2) {
+        const bar = 1 + Math.floor(roomHash(x, Math.floor(t * 6)) * 8);
+        for (let k = 0; k < bar; k += 1) d.p(x, 16 - k, k === bar - 1 ? '#ffffff' : k < 4 ? '#ff6fd6' : '#7ee8ff');
+      }
+      d.r(0, 7, 1, 11, '#2a2660'); d.r(31, 7, 1, 11, '#0b0a26');
+      d.r(0, 18, 32, 1, '#0b0a26');
+    },
+  },
+  modSofa: {
+    // 파판14 하우징 "Everkeep Sofa" 느낌: 군더더기 없는 네모 쿠션, 회색 틀, 밑에 청록 빛줄
+    name: '모듈 소파', layer: 'floor', w: 36, h: 16, flip: true,
+    draw(d, t) {
+      d.r(2, 15, 32, 1, 'rgba(34,211,238,0.3)');
+      d.r(2, 1, 32, 9, '#5a5f9e'); d.r(2, 1, 32, 1, '#7a80c0');      // 등받이 틀
+      [[4, 16], [19, 31]].forEach(([a, b]) => {                     // 등받이 쿠션 두 개
+        d.r(a, 2, b - a + 1, 7, '#dcd6f7'); d.r(a, 2, b - a + 1, 1, '#f4f1ff');
+        d.r(b, 3, 1, 6, '#b4acdf'); d.r(a, 8, b - a + 1, 1, '#b4acdf');
+      });
+      d.r(4, 9, 28, 3, '#e8e4fb'); d.r(4, 9, 28, 1, '#ffffff');     // 앉는 쿠션
+      d.r(17, 9, 1, 3, '#c8c2ec');
+      d.r(4, 12, 28, 2, '#b4acdf');
+      d.r(0, 5, 4, 9, '#5a5f9e'); d.r(0, 5, 4, 1, '#8088c8');        // 팔걸이
+      d.r(32, 5, 4, 9, '#4a4f8e'); d.r(32, 5, 4, 1, '#8088c8');
+      d.r(1, 13, 34, 2, '#2a2d5a');
+      d.r(3, 14, 30, 1, Math.sin(t * 1.8) > -0.4 ? RC.cyan : RC.cyanD);
+    },
+  },
+  platformBed: {
+    // 파판14 하우징 "Everkeep Platform Bed" 느낌: 낮은 받침대 침대, 받침 테두리에 청록 빛, 머리판엔 빛줄
+    name: '플랫폼 침대', layer: 'floor', w: 44, h: 20, flip: true,
+    draw(d, t) {
+      d.r(2, 19, 40, 1, 'rgba(34,211,238,0.25)');
+      d.r(0, 0, 6, 16, '#2a2d5a'); d.r(1, 1, 4, 13, '#3a3f86');      // 머리판
+      d.r(1, 3, 4, 1, Math.sin(t * 1.5) > -0.3 ? RC.cyanL : RC.cyan);
+      d.r(2, 14, 42, 4, '#1d1a4e'); d.r(2, 14, 42, 1, '#4a4fa8');    // 받침대
+      d.r(2, 17, 42, 1, RC.cyan);
+      d.r(3, 18, 40, 1, '#0b0a26');
+      d.r(6, 9, 37, 5, '#eceaff'); d.r(6, 9, 37, 1, '#ffffff'); d.r(6, 13, 37, 1, '#c8c4ec');  // 매트리스
+      d.r(7, 6, 9, 4, '#f4f1ff'); d.r(7, 9, 9, 1, '#c8c4ec'); d.r(15, 7, 1, 3, '#d8d4f4');      // 베개
+      d.r(18, 8, 25, 6, '#8b7fd8'); d.r(18, 8, 25, 1, '#a99ff0');    // 이불
+      d.r(18, 8, 2, 6, '#c4bcf5');                                  // 접힌 단
+      d.r(20, 11, 23, 1, '#7ee8ff');
+      d.r(42, 9, 2, 6, '#6f63c4');
+    },
+  },
+  holoDesk: {
+    // 하얀 책상 위로 반투명 홀로 화면 두 장이 떠 있어요 (줄이 흘러가고, 작은 화면엔 물결 그래프)
+    name: '홀로 화면 책상', layer: 'floor', w: 34, h: 24, flip: true,
+    draw(d, t) {
+      d.r(3, 0, 17, 11, 'rgba(34,211,238,0.16)');                  // 큰 화면
+      d.r(3, 0, 17, 1, 'rgba(126,232,255,0.8)'); d.r(3, 10, 17, 1, 'rgba(126,232,255,0.8)');
+      d.r(3, 0, 1, 11, 'rgba(126,232,255,0.8)'); d.r(19, 0, 1, 11, 'rgba(126,232,255,0.8)');
+      const scroll = Math.floor(t * 2);
+      for (let r = 0; r < 4; r += 1) {
+        const w = 4 + Math.floor(roomHash(r + scroll, 7) * 10);
+        d.r(5, 2 + r * 2, w, 1, 'rgba(181,245,255,0.75)');
+      }
+      d.r(22, 3, 9, 8, 'rgba(255,111,214,0.16)');                  // 작은 화면
+      d.r(22, 3, 9, 1, 'rgba(255,166,230,0.8)'); d.r(22, 10, 9, 1, 'rgba(255,166,230,0.8)');
+      for (let x = 0; x < 7; x += 1) d.p(23 + x, 7 + Math.round(Math.sin(x * 0.9 + t * 3) * 1.6), '#ffa6e6');
+      d.r(10, 11, 1, 2, 'rgba(126,232,255,0.4)'); d.r(26, 11, 1, 2, 'rgba(255,166,230,0.4)');
+      d.r(10, 12, 12, 1, 'rgba(126,232,255,0.55)');               // 빛 자판
+      d.r(0, 13, 34, 2, '#e6e8f5'); d.r(0, 13, 34, 1, '#ffffff');   // 책상
+      d.r(0, 15, 34, 1, '#9aa0c8');
+      d.r(1, 16, 32, 1, RC.cyan);
+      d.r(2, 16, 2, 8, '#5a5f9e'); d.r(30, 16, 2, 8, '#5a5f9e');
+      d.r(2, 16, 1, 8, '#8088c8'); d.r(30, 16, 1, 8, '#8088c8');
+    },
+  },
+  officeChair: {
+    // 하얀 껍데기 의자 (파판14 하우징 "Origenics Chair"처럼 사무실 느낌), 머리 쪽에 청록 빛줄
+    name: '사무용 의자', layer: 'floor', w: 14, h: 22, flip: true,
+    draw(d, t) {
+      d.r(3, 0, 8, 11, '#e6e8f5'); d.r(3, 0, 8, 1, '#ffffff');
+      d.r(4, 2, 6, 8, '#2a2d5a'); d.r(4, 3, 6, 1, RC.cyan);
+      d.r(10, 1, 1, 10, '#b8bcd8');
+      d.r(1, 8, 1, 5, '#9aa0c8'); d.r(12, 8, 1, 5, '#9aa0c8');      // 팔걸이
+      d.r(2, 11, 10, 2, '#e6e8f5'); d.r(2, 11, 10, 1, '#ffffff');   // 앉는 곳
+      d.r(2, 13, 10, 1, '#b8bcd8');
+      d.r(6, 14, 2, 4, '#5a5f9e');
+      d.r(2, 18, 10, 1, '#3a3f86');
+      [2, 6, 11].forEach((x) => d.r(x, 19, x === 6 ? 2 : 1, 2, '#141236'));
+      d.r(3, 21, 8, 1, 'rgba(34,211,238,0.25)');
+    },
+  },
+  holoClock: {
+    // 반투명 청록 홀로 시계 (지금 시각) · 아래 분홍 막대는 1분이 얼마나 지났는지
+    name: '홀로 시계', layer: 'wall', w: 25, h: 11, flip: false,
+    draw(d, t) {
+      d.r(0, 0, 25, 11, 'rgba(34,211,238,0.12)');
+      [[0, 0], [22, 0], [0, 10], [22, 10]].forEach(([x, y]) => d.r(x, y, 3, 1, '#2fb8d8'));
+      [[0, 0], [24, 0], [0, 8], [24, 8]].forEach(([x, y]) => d.r(x, y, 1, 3, '#2fb8d8'));
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      d.text('88:88', 3, 2, 'rgba(34,211,238,0.18)');
+      d.text(`${hh}${now.getSeconds() % 2 ? ':' : ' '}${mm}`, 3, 2, '#b5f5ff');
+      d.r(3, 8, 19, 1, 'rgba(255,69,200,0.25)');
+      d.r(3, 8, 1 + Math.floor((now.getSeconds() / 59) * 18), 1, RC.pink);
+    },
+  },
+  ringRug: {
+    // 아르카디온 경기장 한가운데의 네모난 링: 검푸른 윗면에 분홍 네온 테두리 · 청록 안쪽 줄 · 가운데 두 겹 원,
+    // 앞면엔 하얀 점 불빛 줄 (윗면은 뒤가 좁고 앞이 넓게)
+    name: '아르카디온 링 (네온 무대)', layer: 'rug', w: 52, h: 14, flip: false,
+    draw(d, t) {
+      const edge = Math.sin(t * 2) > -0.3 ? RC.pink : '#d93aae';
+      const rows = 11;
+      for (let i = 0; i < rows; i += 1) {
+        const w = 40 + Math.round((i * 12) / (rows - 1));
+        const x0 = Math.floor((52 - w) / 2);
+        for (let x = x0; x < x0 + w; x += 1) {
+          let c = (x - x0) % 6 === 0 || i === 5 ? '#221d55' : '#16133a';
+          const dx = (x + 0.5 - 26) / 10;
+          const dy = (i - 5) / 3.2;
+          const r = dx * dx + dy * dy;
+          if (Math.abs(r - 1) < 0.24) c = '#a855f7';                    // 바깥 원
+          else if (Math.abs(r - 0.25) < 0.08) c = '#7ee8ff';            // 안쪽 원
+          if (i === 1 || i === 9 || x === x0 + 1 || x === x0 + w - 2) c = '#1fb6d4';  // 청록 안쪽 줄
+          if (i === 0 || i === 10 || x === x0 || x === x0 + w - 1) c = edge;          // 분홍 네온 테두리
+          d.p(x, i, c);
+        }
+      }
+      [[6, 0], [45, 0], [0, 10], [51, 10]].forEach(([x, y]) => d.p(x, y, RC.cyanL));  // 네 귀퉁이 기둥 불빛
+      d.r(0, 11, 52, 1, '#2a2266');
+      for (let x = 0; x < 52; x += 1) d.p(x, 12, x % 2 ? '#3a3e78' : (x / 2 + Math.floor(t * 4)) % 6 ? '#c9d2ff' : '#ffffff');
+      d.r(0, 13, 52, 1, '#0b0a26');
+    },
+  },
+  beltCase: {
+    // 아르카디온 챔피언 벨트 진열장: 위 조명 아래 유리장 속 금빛 벨트 (가운데 분홍 보석이 반짝)
+    name: '챔피언 벨트 진열장', layer: 'floor', w: 22, h: 34, flip: false,
+    draw(d, t) {
+      for (let y = 3; y < 22; y += 1) {
+        const hw = Math.round(2 + (y - 3) * 0.35);
+        d.r(11 - hw, y, hw * 2, 1, 'rgba(253,224,71,0.09)');
+      }
+      d.r(2, 3, 18, 19, 'rgba(150,220,255,0.1)');                  // 유리장
+      d.r(2, 3, 18, 1, '#b5f5ff');
+      d.r(2, 4, 1, 18, 'rgba(181,245,255,0.6)'); d.r(19, 4, 1, 18, 'rgba(181,245,255,0.6)');
+      d.r(8, 0, 6, 2, '#2a2d5a'); d.r(9, 2, 4, 1, RC.yel);           // 위 조명
+      d.r(10, 17, 2, 5, '#141320');                                // 벨트 받침
+      d.r(3, 12, 16, 4, '#141320'); d.r(3, 12, 16, 1, '#2b2940');     // 벨트 끈
+      [4, 16].forEach((x) => { d.r(x, 12, 2, 4, RC.gold); d.p(x, 12, RC.goldL); });
+      for (let y = -4; y <= 4; y += 1) {                            // 가운데 큰 금판
+        for (let x = -4; x <= 4; x += 1) {
+          const r = Math.hypot(x, y * 1.15);
+          if (r > 4.6) continue;
+          d.p(11 + x, 14 + y, r > 3.6 ? RC.goldD : x + y < -2 ? RC.goldL : RC.gold);
+        }
+      }
+      d.r(10, 13, 2, 2, Math.sin(t * 3) > 0 ? RC.pink : RC.pinkL);
+      if ((t * 1.3) % 2 < 0.25) d.p(8, 11, '#ffffff');
+      for (let i = 0; i < 4; i += 1) d.p(15 + i, 8 - i, 'rgba(255,255,255,0.3)');  // 유리 반사
+      d.r(1, 22, 20, 2, '#463c94'); d.r(2, 24, 18, 8, '#1d1748');     // 받침대
+      d.r(3, 27, 16, 1, RC.pink);
+      d.r(1, 32, 20, 2, '#120e30');
+    },
+  },
+  fightPoster: {
+    // 아르카디온 대진 홀로 포스터: 분홍 빛 선수와 청록 빛 선수가 마주 서고, 사이에 번쩍 번개 (위엔 체력 막대)
+    name: '아르카디온 대진 포스터', layer: 'wall', w: 18, h: 26, flip: true,
+    draw(d, t) {
+      d.r(0, 0, 18, 26, '#2a2f6e');
+      const bg = ['#140c3a', '#1a0f46', '#211252', '#2a155c', '#341866', '#3f1b6e', '#4b1e74', '#581f78', '#66217a',
+        '#74237a', '#822578', '#8f2775', '#9b2a70', '#a52d6a', '#ad3164', '#b3365e', '#b83c5a', '#bb4256', '#bd4954',
+        '#be5052', '#be5852', '#bd6052', '#bb6854', '#b87056'];
+      bg.forEach((c, i) => d.r(1, 1 + i, 16, 1, c));
+      const hpL = 2 + Math.floor((0.5 + 0.5 * Math.sin(t * 0.7)) * 4);
+      const hpR = 2 + Math.floor((0.5 + 0.5 * Math.cos(t * 0.9)) * 4);
+      d.r(2, 2, 6, 1, '#3a1d4a'); d.r(10, 2, 6, 1, '#3a1d4a');
+      d.r(8 - hpL, 2, hpL, 1, RC.pink); d.r(10, 2, hpR, 1, RC.cyan);
+      d.r(8, 2, 2, 1, RC.yel);
+      const body = ['..###..', '..###..', '...#...', '.#####.', '#.###.#', '#.###.#', '..###..', '..#.#..', '..#.#..', '.##.##.'];
+      body.forEach((row, y) => {
+        [...row].forEach((c, x) => {
+          if (c !== '#') return;
+          const rim = x === 6 || row[x + 1] !== '#';                   // 가운데를 보는 쪽 테두리
+          d.p(1 + x, 10 + y, rim ? '#ff8fd8' : '#0a0920');           // 왼쪽 선수 (분홍 빛)
+          d.p(16 - x, 10 + y, rim ? '#7ee8ff' : '#0a0920');          // 오른쪽 선수 (좌우 뒤집어서, 청록 빛)
+        });
+      });
+      if (Math.floor(t * 4) % 3 !== 0) {                           // 가운데 번개
+        [[9, 10], [8, 11], [9, 12], [8, 13], [9, 14], [8, 15]].forEach(([x, y], k) => d.p(x, y, k % 2 ? RC.yel : '#ffffff'));
+      }
+      d.r(1, 21, 16, 1, 'rgba(255,111,214,0.6)');
+      d.r(1, 22, 16, 3, '#0a0920');
+      for (let x = 1; x < 17; x += 2) d.p(x, 22 + (roomHash(x, 5) < 0.5 ? 0 : 1), '#2a2560');  // 관중 머리
     },
   },
   neonChamp: {
@@ -526,503 +1076,16 @@ const ROOM_ITEMS = {
       d.r(4, 29, 10, 1, '#40389a'); d.r(3, 30, 12, 2, '#211c52'); d.r(3, 31, 12, 1, '#141233');
     },
   },
-  ringRug: {
-    // 콜로세움 한가운데의 네모난 모래돌 무대 (윗면은 뒤가 좁고 앞이 넓게, 앞면은 돌 벽돌)
-    name: '타이런트 링 (돌 무대)', layer: 'rug', w: 52, h: 14, flip: false,
-    draw(d) {
-      const rows = 11;  // 윗면 y 0~10
-      for (let i = 0; i < rows; i += 1) {
-        const w = 40 + Math.round((i * 12) / (rows - 1));
-        const x0 = Math.floor((52 - w) / 2);
-        const seams = [1, 2, 3, 4, 5].map((k) => x0 + Math.round((w * k) / 6));
-        for (let x = x0; x < x0 + w; x += 1) {
-          let c = roomHash(x, i * 7) < 0.07 ? '#c4a571' : '#d9bd88';
-          const dx = (x + 0.5 - 26) / 9;
-          const dy = (i - 5) / 3;
-          if (Math.abs(dx * dx + dy * dy - 1) < 0.22) c = '#bf9d66';     // 가운데 둥근 금
-          if (i === 2 || i === 5 || i === 9 || seams.includes(x)) c = '#a8875a';  // 돌판 이음새
-          if (i === 0) c = '#ecd6a6';                                    // 뒤 모서리
-          if (x === x0 || x === x0 + w - 1) c = '#b8965f';               // 옆 모서리
-          d.p(x, i, c);
-        }
-      }
-      // 앞면 (두께)
-      d.r(0, 11, 52, 1, '#b8965f');
-      d.r(0, 12, 52, 2, '#9c7a48');
-      for (let x = 4; x < 52; x += 8) d.r(x, 12, 1, 2, '#6e5230');
-      d.r(0, 13, 52, 1, '#7d6038');
-    },
-  },
-  hoverCar: {
-    name: '전시용 보라 호버카', layer: 'floor', w: 40, h: 16, flip: true,
-    draw(d, t) {
-      const bob = Math.sin(t * 1.8) > 0 ? 0 : 1;
-      const glow = Math.sin(t * 3) > 0 ? RC.pink : '#b8329a';
-      // 둥근 전시대
-      d.r(6, 12, 28, 1, '#40389a'); d.r(4, 13, 32, 1, RC.cyan); d.r(4, 14, 32, 2, '#1a1742');
-      // 차 (오른쪽이 앞)
-      d.r(14, bob + 1, 12, 1, '#a78bfa');
-      d.r(12, bob + 2, 16, 3, '#6d28d9');
-      d.r(14, bob + 2, 5, 2, '#7dd3fc'); d.r(20, bob + 2, 6, 2, '#7dd3fc'); d.p(14, bob + 2, '#e0f2fe');
-      d.r(3, bob + 5, 34, 4, '#7c3aed'); d.r(3, bob + 5, 34, 1, '#a78bfa');
-      d.r(37, bob + 6, 2, 2, '#7c3aed'); d.p(38, bob + 6, '#ffffff');
-      d.r(1, bob + 6, 2, 2, '#5b21b6'); d.p(1, bob + 6, RC.pink);
-      d.r(3, bob + 8, 34, 1, '#4c1d95');
-      d.r(10, bob + 6, 18, 1, '#c4b5fd');
-      d.r(6, bob + 9, 28, 1, glow);
-    },
-  },
-  steinTable: {
-    // 네온 슈타인(솔루션 나인의 술집 광장) 테이블: 앞 테두리가 분홍으로 빛나고, 위엔 노란 네모 등 · 청록 잔
-    name: '네온 슈타인 테이블', layer: 'floor', w: 30, h: 16, flip: true,
-    draw(d, t) {
-      const edge = Math.sin(t * 2.4) > -0.3 ? RC.pink : '#d93aae';
-      d.r(4, 15, 22, 1, 'rgba(255,69,200,0.28)');                 // 바닥에 번진 분홍 빛
-      d.r(7, 14, 16, 1, 'rgba(255,69,200,0.4)');
-      d.r(11, 8, 8, 6, '#1d1748'); d.r(11, 8, 1, 6, '#3a3280'); d.r(18, 8, 1, 6, '#120e30');  // 받침 기둥
-      d.r(8, 13, 14, 2, '#2a2266'); d.r(8, 13, 14, 1, '#463c94');  // 받침판
-      d.r(3, 2, 24, 1, '#6f5fc0');                                // 상판 뒤 모서리
-      d.r(2, 3, 26, 2, '#3c2f7c'); d.r(5, 3, 7, 1, '#5a4aa8');    // 상판 윗면 + 반들반들 빛
-      d.r(1, 5, 28, 1, '#2e2468');
-      d.r(1, 6, 28, 1, edge);                                     // 빛나는 앞 테두리
-      d.r(2, 7, 26, 1, '#6e1a5e');
-      // 노란 네모 등 (위가 더 환해요)
-      d.r(5, 0, 3, 3, RC.yel); d.r(5, 0, 3, 1, '#fff7b0'); d.r(4, 2, 5, 1, 'rgba(253,224,71,0.35)');
-      // 청록 잔
-      d.r(21, 0, 2, 3, '#7ee8ff'); d.r(21, 0, 2, 1, '#e0faff'); d.p(23, 1, 'rgba(126,232,255,0.5)');
-    },
-  },
-  cubeStool: {
-    name: '네모 스툴 (네온 슈타인)', layer: 'floor', w: 10, h: 11, flip: false,
-    draw(d) {
-      d.r(1, 10, 8, 1, 'rgba(255,69,200,0.3)');
-      d.r(1, 0, 8, 2, '#4a3f8e'); d.r(1, 0, 8, 1, '#7a6fcf');     // 윗면
-      d.r(1, 2, 8, 1, RC.pink);                                  // 분홍 모서리 빛
-      d.r(1, 3, 8, 6, '#221a52');
-      d.r(1, 3, 1, 6, '#c0349e'); d.r(8, 3, 1, 6, '#6e1a5e');     // 옆 모서리 빛
-      d.r(1, 9, 8, 1, '#120e30');
-    },
-  },
-  planter: {
-    // 광장 군데군데 놓인 유리 화단과 나무 (동글동글 겹친 잎 · 반투명 유리벽 · 청록 바닥 빛)
-    name: '유리 화단 (나무)', layer: 'floor', w: 26, h: 34, flip: true,
-    draw(d, t) {
-      [[13, 8, 7], [7, 12, 5], [19, 12, 5], [10, 5, 4], [16, 4, 4], [13, 14, 5]].forEach(([bx, by, r], k) => {
-        for (let y = -r; y <= r; y += 1) {
-          for (let x = -r; x <= r; x += 1) {
-            const dd = Math.hypot(x, y * 1.1);
-            if (dd > r) continue;
-            const lit = x + y < -r * 0.3;                       // 왼쪽 위가 밝아요
-            let c = lit ? '#4ade80' : '#22a052';
-            if (dd > r - 1) c = '#166534';
-            else if (roomHash(bx + x * 3, by + y + k * 9) < 0.12) c = lit ? '#86efac' : '#15803d';
-            d.p(bx + x, by + y, c);
-          }
-        }
-      });
-      d.r(12, 18, 2, 6, '#5b3a24'); d.p(11, 19, '#5b3a24'); d.p(14, 20, '#5b3a24');  // 줄기
-      d.r(3, 24, 20, 2, '#3b2a1e');                              // 흙
-      d.r(2, 23, 22, 8, 'rgba(150,220,255,0.2)');                // 유리벽
-      d.r(2, 23, 22, 1, '#b5f5ff');
-      [2, 9, 16, 23].forEach((x) => d.r(x, 24, 1, 7, 'rgba(181,245,255,0.55)'));
-      d.r(1, 31, 24, 2, '#2a2266'); d.r(1, 31, 24, 1, '#463c94');  // 받침
-      d.r(2, 33, 22, 1, Math.sin(t * 2) > 0 ? RC.cyan : RC.cyanD);
-    },
-  },
-  bigScreen: {
-    // 넥서스 아케이드처럼 벽에 건 큰 화면: 위아래 테에 하얀 점 불빛, 화면엔 노을빛 + 행성 + 소리 막대
-    name: '대형 전광판', layer: 'wall', w: 36, h: 22, flip: false,
-    draw(d, t) {
-      d.r(0, 0, 36, 22, '#2a2f6e'); d.r(1, 1, 34, 20, '#05061a');
-      for (let x = 1; x < 35; x += 2) { d.p(x, 0, '#e8ecff'); d.p(x, 21, '#e8ecff'); }
-      const sky = ['#20145e', '#2c1872', '#3a1d84', '#4b2294', '#5e27a2', '#7430ad', '#8a38b3', '#a13fb6',
-        '#b848b6', '#cc55b4', '#dc66b4', '#e67ab8', '#ee8fbe', '#f4a6c6', '#f7bcd0', '#f9cfd9', '#fbe0e3', '#fdeeee'];
-      sky.forEach((c, y) => d.r(2, 2 + y, 32, 1, c));
-      // 천천히 떠오르는 고리 행성
-      const py = 9 + Math.round(Math.sin(t * 0.7) * 2);
-      for (let y = -3; y <= 3; y += 1) for (let x = -3; x <= 3; x += 1) if (Math.hypot(x, y) <= 3.3) d.p(24 + x, py + y, x + y < -1 ? '#ffd8f0' : '#ff8fd8');
-      d.r(19, py, 11, 1, '#7ee8ff');
-      // 아래쪽 소리 막대
-      for (let x = 2; x < 34; x += 1) {
-        if (x % 3 === 1) continue;
-        const bar = 1 + Math.floor(roomHash(Math.floor(x / 3), Math.floor(t * 5)) * 5);
-        for (let k = 0; k < bar; k += 1) d.p(x, 19 - k, k === bar - 1 ? '#ffffff' : '#7c3aed');
-      }
-      const scan = Math.floor(t * 6) % 26;
-      if (scan < 18) d.r(2, 2 + scan, 32, 1, 'rgba(255,255,255,0.16)');
-    },
-  },
-  holoGlyph: {
-    // 거리의 청록 홀로 간판 (글자는 지어낸 말이 아니라 좌우 대칭 무늬예요). 가끔 지지직
-    name: '청록 홀로 간판', layer: 'wall', w: 13, h: 29, flip: false,
-    draw(d, t) {
-      const on = neonOn(t, 21);
-      d.r(0, 0, 13, 29, on ? 'rgba(34,211,238,0.14)' : 'rgba(34,211,238,0.05)');
-      const frame = on ? '#2fb8d8' : '#0f4c5c';
-      d.r(0, 0, 3, 1, frame); d.r(0, 0, 1, 3, frame); d.r(10, 0, 3, 1, frame); d.r(12, 0, 1, 3, frame);
-      d.r(0, 28, 3, 1, frame); d.r(0, 26, 1, 3, frame); d.r(10, 28, 3, 1, frame); d.r(12, 26, 1, 3, frame);
-      const c = on ? '#5ee9f7' : '#0f4c5c';
-      for (let k = 0; k < 3; k += 1) {
-        const ox = 2;
-        const oy = 2 + k * 9;
-        const lit = (gx, gy) => roomHash(Math.min(gx, 4 - gx) + k * 11 + 3, gy + k * 5) < 0.55;
-        for (let gy = 0; gy < 4; gy += 1) {
-          for (let gx = 0; gx < 5; gx += 1) {
-            if (!lit(gx, gy)) continue;
-            d.p(ox + gx * 2, oy + gy * 2, c);
-            if (gx < 4 && lit(gx + 1, gy)) d.p(ox + gx * 2 + 1, oy + gy * 2, c);
-            if (gy < 3 && lit(gx, gy + 1)) d.p(ox + gx * 2, oy + gy * 2 + 1, c);
-          }
-        }
-      }
-    },
-  },
-  beamLight: {
-    // 바닥 조명에서 위로 넓게 퍼지는 노란 빛기둥 (반투명이라 뒤가 비쳐요) + 떠오르는 빛 알갱이
-    name: '노란 빛기둥 조명', layer: 'floor', w: 24, h: 46, flip: false,
-    draw(d, t) {
-      for (let y = 0; y < 39; y += 1) {
-        const hw = 1.5 + (39 - y) * 0.27;
-        const x0 = Math.round(12 - hw);
-        const x1 = Math.round(12 + hw);
-        d.r(x0, y, x1 - x0, 1, 'rgba(253,224,71,0.13)');
-        d.r(11, y, 2, 1, 'rgba(255,250,210,0.16)');
-        d.p(x0, y, 'rgba(255,247,176,0.32)'); d.p(x1 - 1, y, 'rgba(255,247,176,0.32)');
-      }
-      for (let k = 0; k < 5; k += 1) {
-        const yy = 37 - Math.floor((t * 6 + k * 8) % 37);
-        const xx = 12 + Math.round(Math.sin(k * 2.1 + t) * (1 + (37 - yy) * 0.2));
-        d.p(xx, yy, 'rgba(255,255,230,0.75)');
-      }
-      d.r(10, 38, 4, 1, '#fff7b0'); d.r(9, 39, 6, 1, RC.yel);       // 빛이 나오는 곳
-      d.r(7, 40, 10, 3, '#1d1748'); d.r(7, 40, 10, 1, '#3a3280');   // 조명 장치
-      d.r(6, 43, 12, 2, '#120e30'); d.r(8, 45, 8, 1, 'rgba(253,224,71,0.3)');
-    },
-  },
-  neonPillar: {
-    name: '분홍 네온 기둥', layer: 'floor', w: 8, h: 52, flip: false,
-    draw(d, t) {
-      const pulse = Math.sin(t * 2) > 0;
-      d.r(1, 0, 6, 2, '#2a2660');                                  // 위 마개
-      d.r(1, 2, 6, 46, '#16143a'); d.r(1, 2, 1, 46, '#2a2660');
-      d.r(2, 2, 1, 46, '#6e1a5e'); d.r(5, 2, 1, 46, '#6e1a5e');     // 분홍 번짐
-      d.r(3, 2, 2, 46, pulse ? RC.pink : '#f03cbc');               // 네온 관
-      d.r(3, 2, 1, 46, '#ffb8ec');                                 // 밝은 심
-      d.r(0, 48, 8, 3, '#2a2266'); d.r(0, 48, 8, 1, '#463c94');     // 받침
-      d.r(1, 51, 6, 1, 'rgba(255,69,200,0.35)');
-    },
-  },
-  loungeCounter: {
-    // 넥서스 아케이드의 둥근 카운터: 가운데가 앞으로 휘고, 윗면은 연보라, 앞면엔 하얀 점 불빛 줄
-    name: '곡선 라운지 카운터', layer: 'floor', w: 50, h: 17, flip: true,
-    draw(d, t) {
-      const chase = Math.floor(t * 3);
-      for (let x = 0; x < 50; x += 1) {
-        const k = (x - 24.5) / 24.5;
-        const top = Math.round(4 * k * k);                         // 양 끝이 뒤쪽(위)으로
-        d.p(x, top, '#d9d4ff'); d.p(x, top + 1, '#a8a0e0'); d.p(x, top + 2, '#8e86c8');
-        d.r(x, top + 3, 1, 9, '#16143a');
-        if (x % 2 === 0) d.p(x, top + 4, (x / 2 + chase) % 7 ? '#f4f6ff' : '#8e96d8');
-        d.p(x, top + 11, '#7c3aed');
-        d.p(x, top + 12, 'rgba(124,58,237,0.35)');
-      }
-      d.r(22, 7, 6, 3, '#0b5566'); d.r(23, 8, 4, 1, RC.cyan);        // 앞면 작은 홀로 화면
-    },
-  },
-  crystal: {
-    // 도시 한가운데 떠 있는 푸른 크리스탈 (둥둥 떠오르고, 둘레를 빛 알갱이가 돌아요)
-    name: '에테라이트 크리스탈', layer: 'floor', w: 18, h: 40, flip: false,
-    draw(d, t) {
-      const bob = Math.round(Math.sin(t * 1.6) * 1.5);
-      d.r(7, 30, 4, 4, 'rgba(34,211,238,0.22)');                   // 위로 솟는 빛
-      d.r(3, 34, 12, 2, '#2a2266'); d.r(3, 34, 12, 1, '#463c94');   // 받침대
-      d.r(1, 36, 16, 3, '#1d1748'); d.r(1, 36, 16, 1, '#3a3280');
-      d.r(2, 39, 14, 1, 'rgba(34,211,238,0.35)');
-      const top = 2 + bob;
-      for (let y = 0; y < 26; y += 1) {
-        const hw = Math.round((y < 17 ? y / 17 : (26 - y) / 9) * 5);
-        for (let x = -hw; x <= hw; x += 1) {
-          let c = x < 0 ? '#7dd3fc' : x === 0 ? '#e0f7ff' : '#2b8fd6';  // 왼쪽 밝은 면 · 가운데 모서리 · 오른쪽 어두운 면
-          if (x === -hw || x === hw) c = '#1e5aa8';
-          d.p(9 + x, top + y, c);
-        }
-      }
-      if ((t * 1.5) % 2 < 0.3) d.p(7, top + 9, '#ffffff');           // 반짝
-      for (let k = 0; k < 3; k += 1) {                                // 둘레를 도는 빛 알갱이
-        const a = t * 2 + k * 2.09;
-        d.p(Math.round(9 + Math.cos(a) * 8), Math.round(top + 15 + Math.sin(a) * 2), 'rgba(181,245,255,0.9)');
-      }
-    },
-  },
-  neonLove: {
-    name: '네온사인 LOVE', layer: 'wall', w: 21, h: 11, flip: false,
-    draw(d, t) {
-      const on = neonOn(t, 1);
-      neonFrame(d, 21, 11, on ? RC.pink : RC.pinkD);
-      neonText(d, 'LOVE', 3, 3, RC.pinkL, RC.pinkD, on);
-    },
-  },
-  neonHeart: {
-    name: '네온 하트', layer: 'wall', w: 13, h: 11, flip: false,
-    draw(d, t) {
-      const rows = ['..##...##..', '.#..#.#..#.', '#....#....#', '#.........#', '.#.......#.', '..#.....#..', '...#...#...', '....#.#....', '.....#.....'];
-      const on = neonOn(t, 3);
-      if (on) rows.forEach((row, y) => [...row].forEach((c, x) => {
-        if (c !== '#') return;
-        d.p(x, y + 1, RC.pinkD); d.p(x + 2, y + 1, RC.pinkD); d.p(x + 1, y, RC.pinkD); d.p(x + 1, y + 2, RC.pinkD);
-      }));
-      rows.forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') d.p(x + 1, y + 1, on ? RC.pinkL : RC.pinkD); }));
-    },
-  },
-  clock: {
-    name: '디지털 시계', layer: 'wall', w: 23, h: 9, flip: false,
-    draw(d, t) {
-      d.r(0, 0, 23, 9, RC.k0);
-      d.r(0, 0, 23, 1, RC.k3); d.r(0, 8, 23, 1, RC.k3); d.r(0, 0, 1, 9, RC.k3); d.r(22, 0, 1, 9, RC.k3);
-      const now = new Date();
-      const hh = String(now.getHours()).padStart(2, '0');
-      const mm = String(now.getMinutes()).padStart(2, '0');
-      d.text('88:88', 3, 2, '#0b2a3a');  // 꺼진 칸이 희미하게 보이는 전광판 느낌
-      d.text(`${hh}${now.getSeconds() % 2 ? ':' : ' '}${mm}`, 3, 2, RC.cyan);
-    },
-  },
-  poster: {
-    name: '홀로그램 포스터', layer: 'wall', w: 14, h: 19, flip: true,
-    draw(d, t) {
-      d.r(0, 0, 14, 19, RC.k4);
-      d.r(1, 1, 12, 17, '#1a1036');
-      for (let y = 1; y < 18; y += 1) if (y > 11) d.r(1, y, 12, 1, y % 2 ? '#241448' : '#1f1240');
-      // 고리 행성
-      const planet = [[5, 3, 4], [4, 4, 6], [4, 5, 6], [4, 6, 6], [5, 7, 4]];
-      planet.forEach(([x, y, w]) => d.r(x, y, w, 1, RC.purp));
-      d.r(5, 4, 2, 1, RC.purpL);
-      d.r(2, 6, 10, 1, RC.cyan);
-      d.p(2, 5, RC.cyan); d.p(11, 7, RC.cyan);
-      d.p(2, 2, '#ffffff'); d.p(11, 3, RC.purpL); d.p(3, 9, RC.cyanL);
-      // 글자 줄 (흉내)
-      d.r(3, 13, 8, 1, RC.cyanL); d.r(3, 15, 6, 1, RC.pinkL);
-      // 반짝이는 빛줄기가 위에서 아래로
-      const sy = 1 + Math.floor(((t % 4) / 4) * 20);
-      if (sy < 18) d.r(1, sy, 12, 1, 'rgba(255,255,255,0.18)');
-    },
-  },
-  shelf: {
-    name: '벽 선반 · 트로피', layer: 'wall', w: 28, h: 11, flip: true,
-    draw(d) {
-      d.r(0, 8, 28, 2, RC.k4); d.r(0, 8, 28, 1, RC.k5);
-      d.r(3, 10, 1, 1, RC.k3); d.r(24, 10, 1, 1, RC.k3);
-      // 책
-      d.r(2, 1, 3, 7, RC.purp); d.r(2, 1, 3, 1, RC.purpL);
-      d.r(5, 2, 2, 6, RC.cyan); d.r(5, 2, 2, 1, RC.cyanL);
-      d.r(7, 1, 3, 7, RC.pink); d.r(7, 1, 3, 1, RC.pinkL);
-      d.r(10, 3, 2, 5, RC.k5);
-      // 금 트로피
-      d.r(13, 1, 5, 3, RC.gold); d.r(13, 1, 5, 1, RC.goldL); d.p(12, 2, RC.gold); d.p(18, 2, RC.gold);
-      d.r(15, 4, 1, 2, RC.goldD); d.r(14, 6, 3, 2, RC.goldD);
-      // 작은 화분
-      d.r(21, 5, 4, 3, RC.k5); d.r(20, 2, 2, 2, RC.grn); d.r(23, 1, 2, 3, RC.grn); d.r(22, 3, 1, 2, RC.grnD);
-    },
-  },
-  sofa: {
-    name: '네온 소파', layer: 'floor', w: 38, h: 16, flip: true,
-    draw(d) {
-      d.r(3, 0, 32, 8, RC.k2); d.r(3, 0, 32, 1, RC.k4);
-      d.r(3, 7, 32, 1, '#3b2470');
-      d.r(4, 8, 30, 4, RC.k3); d.r(4, 8, 30, 1, RC.k4); d.r(19, 8, 1, 4, RC.k2);
-      d.r(0, 4, 4, 10, RC.k2); d.r(34, 4, 4, 10, RC.k2);
-      d.r(0, 4, 4, 1, RC.k4); d.r(34, 4, 4, 1, RC.k4);
-      d.r(1, 12, 36, 2, RC.k1);
-      d.r(5, 4, 6, 4, RC.pink); d.r(5, 4, 6, 1, RC.pinkL);
-      d.r(27, 4, 6, 4, RC.cyanD); d.r(27, 4, 6, 1, RC.cyan);
-      d.r(2, 14, 34, 1, RC.purp); d.r(4, 15, 30, 1, RC.purpD);  // 소파 밑 네온 조명
-    },
-  },
-  bed: {
-    name: '침대', layer: 'floor', w: 44, h: 19, flip: true,
-    draw(d) {
-      d.r(0, 1, 6, 16, RC.k2); d.r(0, 1, 6, 1, RC.k4); d.r(5, 3, 1, 10, RC.cyan);
-      d.r(6, 9, 38, 6, '#4b4766'); d.r(6, 9, 38, 1, RC.k5);
-      d.r(7, 6, 9, 4, RC.grayL); d.r(7, 6, 9, 1, RC.white);
-      d.r(16, 8, 28, 7, RC.purpD); d.r(16, 8, 28, 1, RC.purp);
-      d.r(24, 10, 1, 4, '#3b1578'); d.r(34, 9, 1, 5, '#3b1578');
-      d.r(0, 15, 44, 2, RC.k1);
-      d.r(1, 17, 2, 2, RC.k1); d.r(41, 17, 2, 2, RC.k1);
-      d.r(4, 17, 36, 1, RC.cyan); d.r(6, 18, 32, 1, RC.cyanD);  // 침대 밑 조명
-    },
-  },
-  desk: {
-    name: '책상 · 홀로 모니터', layer: 'floor', w: 32, h: 25, flip: true,
-    draw(d, t) {
-      d.r(8, 0, 18, 11, RC.k2);
-      d.r(9, 1, 16, 8, '#031c26');
-      for (let i = 0; i < 4; i += 1) {
-        const len = 3 + Math.floor(roomHash(i, Math.floor(t * 3) + i) * 11);
-        d.r(10, 2 + i * 2, len, 1, i % 2 ? RC.cyan : RC.grn);
-      }
-      if ((t * 2) % 1 < 0.5) d.p(10, 8, RC.white);  // 깜빡이는 글자 커서
-      d.r(16, 11, 2, 2, RC.k3); d.r(13, 13, 8, 1, RC.k3);
-      d.r(0, 14, 32, 2, RC.k4); d.r(0, 14, 32, 1, RC.k5); d.r(0, 16, 32, 1, RC.k3);
-      d.r(1, 17, 30, 1, RC.pinkD);
-      d.r(1, 17, 2, 8, RC.k2); d.r(29, 17, 2, 8, RC.k2);
-      // 무지개로 빛나는 키보드
-      const rgb = [RC.pink, RC.org, RC.yel, RC.grn, RC.cyan, RC.purp];
-      d.r(2, 13, 10, 1, RC.k1);
-      for (let i = 0; i < 10; i += 1) if (i % 2 === 0) d.p(2 + i, 13, rgb[(i + Math.floor(t * 6)) % rgb.length]);
-      d.r(24, 11, 3, 3, RC.k5); d.p(27, 12, RC.k5); d.r(24, 11, 3, 1, RC.grayL);
-    },
-  },
-  chair: {
-    name: '게이밍 의자', layer: 'floor', w: 13, h: 19, flip: true,
-    draw(d) {
-      d.r(2, 0, 9, 10, RC.k2); d.r(2, 0, 9, 1, RC.k4);
-      d.r(4, 1, 1, 8, RC.pink); d.r(8, 1, 1, 8, RC.pink);
-      d.r(0, 8, 2, 1, RC.k4); d.r(11, 8, 2, 1, RC.k4);
-      d.r(1, 10, 11, 3, RC.k3); d.r(1, 10, 11, 1, RC.k4);
-      d.r(6, 13, 1, 4, RC.k4);
-      d.r(2, 17, 9, 1, RC.k3);
-      d.r(2, 18, 2, 1, RC.k0); d.r(5, 18, 3, 1, RC.k0); d.r(9, 18, 2, 1, RC.k0);
-    },
-  },
-  arcade: {
-    name: '아케이드 게임기', layer: 'floor', w: 16, h: 30, flip: true,
-    draw(d, t) {
-      d.r(1, 0, 14, 30, RC.k2);
-      d.r(1, 0, 1, 30, RC.purpD); d.r(14, 0, 1, 30, RC.purpD);
-      const on = neonOn(t, 4);
-      d.r(2, 1, 12, 4, '#2a0f3a'); d.r(4, 2, 8, 1, on ? RC.pink : RC.pinkD); d.r(5, 3, 6, 1, on ? RC.pinkL : RC.pinkD);
-      d.r(2, 6, 12, 10, RC.k0); d.r(3, 7, 10, 8, '#051018');
-      // 화면 속 슈팅 게임
-      const ex = 4 + Math.floor(((Math.sin(t * 1.3) + 1) / 2) * 5);
-      d.p(ex, 8, RC.pink); d.p(ex + 2, 8, RC.pink); d.p(ex + 4, 8, RC.pink);
-      const sx = 4 + Math.floor(((Math.sin(t * 2) + 1) / 2) * 6);
-      d.r(sx, 13, 3, 1, RC.cyan); d.p(sx + 1, 12, RC.cyan);
-      const by = 11 - Math.floor((t * 6) % 4);
-      d.p(sx + 1, by, RC.yel);
-      d.r(1, 16, 14, 4, RC.k3); d.r(1, 16, 14, 1, RC.k4);
-      d.r(4, 15, 1, 2, RC.k5); d.p(4, 14, RC.pink);
-      d.p(9, 17, RC.cyan); d.p(11, 17, RC.pink); d.p(10, 18, RC.yel);
-      d.r(2, 20, 12, 9, RC.k1);
-      d.r(6, 23, 4, 2, RC.k3); d.p(7, 23, RC.pink);
-      d.r(0, 29, 16, 1, RC.k1);
-    },
-  },
-  vending: {
-    name: '네온 자판기', layer: 'floor', w: 18, h: 32, flip: true,
-    draw(d, t) {
-      d.r(0, 0, 18, 32, RC.k2); d.r(0, 0, 18, 1, RC.k4);
-      const on = neonOn(t, 5);
-      d.r(1, 1, 16, 4, '#1a0b2a'); d.r(3, 2, 12, 1, on ? RC.pink : RC.pinkD); d.r(4, 3, 10, 1, on ? RC.pinkL : RC.pinkD);
-      d.r(1, 6, 12, 18, '#0d3640');
-      const drinks = [RC.pink, RC.cyan, RC.yel, RC.grn, RC.purp, RC.org];
-      for (let row = 0; row < 4; row += 1) {
-        const y = 7 + row * 4;
-        for (let col = 0; col < 4; col += 1) {
-          const c = drinks[(row * 4 + col) % drinks.length];
-          d.r(2 + col * 3, y, 2, 3, c); d.p(2 + col * 3, y, '#ffffff');
-        }
-        d.r(1, y + 3, 12, 1, '#155e6e');
-      }
-      d.r(14, 6, 3, 18, RC.k3);
-      d.p(15, 8, RC.cyan); d.p(15, 10, RC.pink); d.p(15, 12, RC.yel);
-      d.r(15, 16, 1, 2, RC.k0);
-      d.r(2, 26, 10, 3, RC.k0); d.r(2, 26, 10, 1, RC.k3);
-      d.r(0, 6, 1, 18, RC.cyanD);
-    },
-  },
-  plant: {
-    name: '사이버 화분', layer: 'floor', w: 12, h: 18, flip: true,
-    draw(d, t) {
-      d.r(1, 11, 10, 1, RC.k4); d.r(2, 12, 8, 6, RC.k3); d.r(2, 13, 8, 1, RC.cyan);
-      d.r(5, 3, 2, 8, RC.grnD);
-      d.r(1, 4, 4, 2, RC.grn); d.r(0, 5, 2, 1, RC.grn);
-      d.r(7, 3, 4, 2, RC.grn); d.r(10, 2, 2, 1, RC.grn);
-      d.r(2, 8, 3, 2, RC.grn); d.r(7, 7, 4, 2, RC.grn);
-      d.r(4, 0, 3, 3, RC.grn);
-      const glow = Math.sin(t * 2) > 0 ? RC.cyanL : RC.cyan;  // 잎 끝이 숨 쉬듯 반짝
-      d.p(0, 5, glow); d.p(11, 2, glow); d.p(5, 0, glow); d.p(2, 8, glow); d.p(10, 7, glow);
-    },
-  },
-  lavaLamp: {
-    name: '라바 램프', layer: 'floor', w: 7, h: 16, flip: false,
-    draw(d, t) {
-      d.r(2, 0, 3, 2, RC.k4);
-      d.r(1, 2, 5, 10, '#2a0f3f'); d.r(2, 2, 3, 1, '#3a1652');
-      const b1 = 3 + Math.floor(((Math.sin(t * 0.8) + 1) / 2) * 7);
-      const b2 = 3 + Math.floor(((Math.sin(t * 0.8 + 2.2) + 1) / 2) * 7);
-      d.r(2, b1, 3, 2, RC.pink); d.r(3, b2, 2, 2, RC.pinkL);
-      d.r(1, 11, 5, 1, RC.pinkD);
-      d.r(1, 12, 5, 3, RC.k4); d.r(0, 15, 7, 1, RC.k3);
-    },
-  },
-  speaker: {
-    name: '우퍼 스피커', layer: 'floor', w: 9, h: 16, flip: false,
-    draw(d, t) {
-      const beat = Math.sin(t * 7) > 0.2;
-      d.r(0, 0, 9, 16, RC.k1); d.r(0, 0, 9, 1, RC.k3);
-      d.r(3, 2, 3, 3, RC.k3); d.p(4, 3, RC.k0);
-      d.r(1, 7, 7, 7, RC.k3); d.r(2, 8, 5, 5, beat ? RC.cyan : RC.cyanD); d.r(3, 9, 3, 3, RC.k0); d.p(4, 10, RC.k3);
-      d.p(4, 14, beat ? RC.pink : RC.pinkD);
-    },
-  },
-  rug: {
-    name: '네온 러그', layer: 'rug', w: 46, h: 8, flip: false,
-    draw(d, t) {
-      const widths = [24, 36, 42, 46, 46, 42, 36, 24];
-      const ring = Math.floor(t) % 2 ? RC.pink : RC.pinkL;
-      widths.forEach((w, y) => {
-        const x0 = (46 - w) / 2;
-        d.r(x0, y, w, 1, y === 0 || y === 7 ? RC.pinkD : '#24123d');
-        d.p(x0, y, ring); d.p(x0 + w - 1, y, ring);
-        if (y === 0 || y === 7) d.r(x0 + 2, y, w - 4, 1, RC.pink);
-      });
-      [[2, 22], [3, 30], [4, 30], [5, 22]].forEach(([y, w]) => {
-        const x0 = (46 - w) / 2;
-        if (y === 2 || y === 5) d.r(x0, y, w, 1, RC.cyanD);
-        d.p(x0, y, RC.cyan); d.p(x0 + w - 1, y, RC.cyan);
-      });
-      d.r(21, 3, 4, 2, RC.purp);
-    },
-  },
-  floorLamp: {
-    name: '네온 스탠드', layer: 'floor', w: 7, h: 26, flip: false,
-    draw(d, t) {
-      const on = neonOn(t, 6);
-      d.r(2, 0, 3, 9, RC.k1);
-      d.r(3, 1, 1, 7, on ? RC.cyanL : RC.cyanD);
-      if (on) { d.r(2, 1, 1, 7, RC.cyan); d.r(4, 1, 1, 7, RC.cyan); d.r(1, 2, 1, 5, RC.cyanD); d.r(5, 2, 1, 5, RC.cyanD); }
-      d.r(3, 9, 1, 15, RC.k4);
-      d.r(1, 24, 5, 2, RC.k3); d.r(1, 24, 5, 1, RC.k4);
-    },
-  },
-  hologram: {
-    name: '홀로그램 지구본', layer: 'floor', w: 14, h: 20, flip: false,
-    draw(d, t) {
-      const cx = 7;
-      const cy = 6;
-      for (let y = -5; y <= 5; y += 1) {
-        for (let x = -5; x <= 5; x += 1) {
-          const r = Math.hypot(x, y);
-          if (r <= 5.3) d.p(cx + x, cy + y, r > 4.4 ? RC.cyan : 'rgba(34,211,238,0.22)');
-        }
-      }
-      d.r(cx - 4, cy, 9, 1, 'rgba(181,245,255,0.7)');
-      for (let k = 0; k < 3; k += 1) {
-        const lx = Math.round(cx + 4 * Math.sin(t * 1.2 + (k * Math.PI) / 3));
-        for (let y = -4; y <= 4; y += 1) if (Math.hypot(lx - cx, y) < 5) d.p(lx, cy + y, 'rgba(181,245,255,0.75)');
-      }
-      for (let y = 12; y < 15; y += 1) d.r(cx - (y - 11), y, (y - 11) * 2 + 1, 1, 'rgba(34,211,238,0.18)');
-      d.r(4, 15, 6, 1, RC.k4); d.r(6, 15, 2, 1, RC.cyan);
-      d.r(3, 16, 8, 3, RC.k3); d.r(3, 19, 8, 1, RC.k1);
-    },
-  },
 };
 
 /* ---------- 벽지 · 바닥 ---------- */
-const ROOM_WALLS = [['glass', '레졸루션 광장 야경'], ['arcade', '넥서스 아케이드'], ['panel', '솔루션 나인 패널'], ['grid', '네온 격자'], ['arena', '타이런트 링 (콜로세움)']];
-const ROOM_FLOORS = [['gloss', '보랏빛 광택 바닥'], ['plaza', '레졸루션 광장 돌바닥'], ['stein', '네온 슈타인 바닥'], ['grid', '네온 그리드'], ['carpet', '보라 카펫'], ['sand', '타이런트 링 돌바닥'], ['metal', '철판']];
+// (예전 벽지 · 바닥: 네온 격자 · 콜로세움 / 네온 그리드 · 보라 카펫 · 모래돌 · 철판은 뺐어요.
+//  저장된 방이 그걸 쓰고 있었으면 처음 방의 벽지 · 바닥으로 바뀌어요)
+const ROOM_WALLS = [['glass', '레졸루션 광장 야경'], ['arcade', '넥서스 아케이드'], ['arcadion', '아르카디온 소사이어티'], ['panel', '솔루션 나인 패널']];
+const ROOM_FLOORS = [['gloss', '보랏빛 광택 바닥'], ['plaza', '레졸루션 광장 돌바닥'], ['stein', '네온 스타인 바닥'], ['ring', '아르카디온 링 바닥']];
 
 // 처음 방 (아무것도 안 고쳤을 때): 발코니 너머로 레졸루션 탑이 보이는 솔루션 나인 광장.
-// 양옆엔 분홍 네온 기둥, 왼쪽엔 전시용 호버카 · 유리 화단 · 라운지 카운터, 오른쪽엔 네온 슈타인 테이블과 스툴 · 노란 빛기둥,
+// 양옆엔 분홍 네온 기둥, 왼쪽엔 전시용 호버카 · 유리 화단 · 라운지 카운터, 오른쪽엔 네온 스타인 테이블과 스툴 · 노란 빛기둥,
 // 그리고 더 타이런트의 네온 왕관 · 보라 망토
 const DEFAULT_ROOM = {
   v: ROOM_VERSION,
@@ -1059,37 +1122,6 @@ function hexRGB(hex) {
   return hexCache.get(hex);
 }
 const shade = ([r, g, b], k) => [Math.round(r * k), Math.round(g * k), Math.round(b * k)];
-
-// 콜로세움 관중 옷 색
-const CROWD = ['#e8c9a0', '#c25050', '#5a74c8', '#e0e0e0', '#8a5a44', '#f2b24a'];
-
-// "타이런트 링" 콜로세움 벽
-//   위층: 모래돌 아치 (안쪽은 환한 빛 + 관중)
-//   가운데: 관중석과 난간 · 아래: 모래돌 벽
-function arenaWallColor(u, v) {
-  if (v === 0) return hexRGB('#f0d7a4');                        // 맨 위 돌 테두리
-  if (v <= 22) {
-    // 아치 (안쪽 위는 환한 빛, 아래는 관중)
-    const cell = u % 16;
-    const tops = [3, 2, 1, 0, 0, 0, 0, 0, 1, 2, 3];
-    if (cell >= 3 && cell <= 13 && v >= 7 + tops[cell - 3]) {
-      if (v >= 15) return v % 2 && roomHash(u, v) < 0.65 ? hexRGB(CROWD[Math.floor(roomHash(v, u) * CROWD.length)]) : hexRGB('#6e5230');
-      return hexRGB(v < 12 ? '#f3e0b8' : '#e6c992');
-    }
-    if (v % 5 === 4) return hexRGB('#a8875a');
-    return hexRGB(cell < 2 || cell > 14 ? '#c9a46c' : '#dbb985');
-  }
-  if (v === 23) return hexRGB('#f0d7a4');
-  if (v === 24) return hexRGB('#8a6a3f');
-  if (v <= 31) {
-    return v % 2 === 0 && roomHash(u + 7, v) < 0.65 ? hexRGB(CROWD[Math.floor(roomHash(u, v + 3) * CROWD.length)]) : hexRGB('#5a4330');
-  }
-  if (v <= 33) return hexRGB(v === 32 ? '#5a4330' : '#3a2a1e');
-  const row = Math.floor((v - 34) / 6);
-  const off = (row % 2) * 6;
-  if ((v - 34) % 6 === 5 || (u + off) % 12 === 11) return hexRGB('#8a6a3f');
-  return hexRGB(roomHash(Math.floor((u + off) / 12), row) > 0.6 ? '#c49d63' : '#cfa96f');
-}
 
 // 두 색을 k만큼 섞어요 (0이면 a, 1이면 b)
 const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
@@ -1164,6 +1196,146 @@ function drawArcadeLive(d, t) {
   }
 }
 
+/* "아르카디온 소사이어티" (솔루션 나인의 격투 경기장 "아르카디온" 안)
+   위아래 두 층 관중석(응원봉 불빛이 물결처럼 반짝) · 층 사이 LED 띠 전광판 · 위층 가운데 큰 중계 화면 ·
+   아래는 경기장 벽과 선수 입장문(안에서 빛이 쏟아져요) · 입장문 양옆 분홍/청록 홀로 깃발 ·
+   천장엔 조명 철골, 빛줄기 세 개가 경기장을 훑어요 */
+const ARC_SCREEN = { u0: 34, u1: 85, v0: 1, v1: 18 };      // 위층 가운데 중계 화면 (테두리 포함)
+const ARC_RIBBONS = [20, 39];                                // LED 띠 전광판 (3줄 굵기, 가운데 줄이 빛나요)
+const ARC_WALL = 42;                                         // 여기부터 아래는 경기장 벽
+const ARC_GATE = { u0: 50, u1: 69, v0: 47 };                 // 선수 입장문
+const ARC_BANNERS = [[37, 42, '#ff45c8'], [77, 82, '#22d3ee']];  // 홀로 깃발 [u 시작, u 끝, 색]
+const ARC_STICKS = ['#ff6fd6', '#7ee8ff', '#fde047', '#f4f6ff', '#c084fc'];
+const ARC_LIGHTS = [[62, '255,111,214'], [94, '255,250,240'], [126, '126,232,255']];  // 천장 빛줄기 [x, 색]
+let arcStickList = null;                                     // 뒷벽 응원봉 자리 (처음 그릴 때 한 번 모아 둬요)
+
+// 관중석 응원봉 자리면 색 번호, 아니면 -1
+function arcadionStick(u, v) {
+  if (v >= ARC_WALL || v % 3 !== 2 || u % 2) return -1;
+  if (ARC_RIBBONS.some((r) => v >= r && v <= r + 2)) return -1;
+  if (roomHash(u + 5, v * 3) >= 0.16) return -1;
+  return Math.floor(roomHash(u, v + 5) * ARC_STICKS.length);
+}
+
+function arcadionWallColor(u, v) {
+  const sc = ARC_SCREEN;
+  if (u >= sc.u0 && u <= sc.u1 && v >= sc.v0 && v <= sc.v1) {
+    return hexRGB(u === sc.u0 || u === sc.u1 || v === sc.v0 || v === sc.v1 ? '#3a3f86' : '#05061a');
+  }
+  for (const r of ARC_RIBBONS) {
+    if (v === r || v === r + 2) return hexRGB('#2a2d5a');
+    if (v === r + 1) return hexRGB('#3a1d6e');                // 띠 전광판 (흘러가는 빛은 그릴 때마다 위에)
+  }
+  if (v < ARC_WALL) {                                         // 관중석: 좌석 줄 · 관중 머리 · 응원봉, 3줄씩
+    const lower = v > ARC_RIBBONS[0];
+    const rv = v % 3;
+    if (rv === 0) return hexRGB(lower ? '#1f1b52' : '#17143f');
+    if (rv === 1) {
+      const head = roomHash(Math.floor(u / 2) + 3, v) < 0.7;
+      return hexRGB(head ? (lower ? '#2e2a6c' : '#24205a') : (lower ? '#1a1744' : '#131136'));
+    }
+    const s = arcadionStick(u, v);
+    if (s >= 0) return hexRGB(ARC_STICKS[s]);
+    return hexRGB(lower ? '#231f58' : '#1a1744');
+  }
+  if (v === ARC_WALL) return hexRGB('#ff45c8');               // 경기장 벽 윗단 네온
+  if (v === ARC_WALL + 1) return hexRGB('#6e1a5e');
+  const g = ARC_GATE;
+  const mid = (g.u0 + g.u1) / 2;
+  if (u >= g.u0 && u <= g.u1 && v >= g.v0) {                  // 선수 입장문 (가운데 · 아래로 갈수록 환해요)
+    if (u === g.u0 || u === g.u1 || v === g.v0) return hexRGB('#7c86e0');
+    if (u === g.u0 + 1 || u === g.u1 - 1 || v === g.v0 + 1) return hexRGB('#2a2d5a');
+    const k = Math.abs(u - mid) / ((g.u1 - g.u0) / 2);
+    const down = (v - g.v0) / (61 - g.v0);
+    return mix(hexRGB('#fff0fb'), hexRGB('#8a2f9e'), Math.min(1, k * 0.9 + (1 - down) * 0.3));
+  }
+  const emblem = g.v0 - 1 - v;                                // 입장문 위 금빛 마름모
+  if (emblem >= 0 && emblem <= 2 && Math.abs(u - mid) <= (emblem === 1 ? 1.5 : 0.5)) return hexRGB(emblem === 1 ? '#e8b923' : '#fde047');
+  for (const [a, b, c] of ARC_BANNERS) {                      // 홀로 깃발 (좌우 대칭 무늬)
+    if (u < a || u > b || v < 45 || v > 60) continue;
+    if (u === a || u === b) return hexRGB(c);
+    const mx = Math.min(u - a, b - u);
+    const lit = roomHash(mx + a, Math.floor((v - 45) / 2)) < 0.45;
+    return lit ? mix(hexRGB(c), hexRGB('#ffffff'), 0.3) : shade(hexRGB(c), 0.32);
+  }
+  if (v === 61 || u % 12 === 0) return hexRGB('#0b0a26');    // 벽 판 이음새
+  if (u % 12 === 6 && v === 52) return hexRGB('#22d3ee');     // 판마다 작은 청록 불빛
+  if (v === 56) return hexRGB('#1d1a4e');
+  return hexRGB('#161338');
+}
+
+// 아르카디온의 움직이는 부분: 중계 화면(두 선수 · 체력 막대 · 번개) · 띠 전광판 · 응원봉 물결 · 천장 빛줄기
+function drawArcadionLive(d, t) {
+  const sc = ARC_SCREEN;
+  const x0 = BACK.x0 + sc.u0 + 1;
+  const y0 = BACK.y0 + sc.v0 + 1;
+  const w = sc.u1 - sc.u0 - 1;
+  const h = sc.v1 - sc.v0 - 1;
+  const sky = ['#140b3c', '#190d44', '#1f0f4c', '#261154', '#2e135c', '#371563', '#41176a', '#4b1970',
+    '#561b75', '#611c78', '#6c1e7a', '#771f7a', '#812078', '#8a2175', '#922371', '#99256c'];
+  for (let y = 0; y < h; y += 1) d.r(x0, y0 + y, w, 1, sky[Math.min(sky.length - 1, y)]);
+  const cx = x0 + Math.floor(w / 2);
+  const hpL = 6 + Math.floor((0.5 + 0.5 * Math.sin(t * 0.7)) * 14);
+  const hpR = 6 + Math.floor((0.5 + 0.5 * Math.cos(t * 0.9)) * 14);
+  d.r(cx - 22, y0 + 1, 20, 2, '#2a1240'); d.r(cx + 2, y0 + 1, 20, 2, '#2a1240');
+  d.r(cx - 2 - hpL, y0 + 1, hpL, 2, RC.pink); d.r(cx - 2 - hpL, y0 + 1, hpL, 1, '#ffb8ec');
+  d.r(cx + 2, y0 + 1, hpR, 2, RC.cyan); d.r(cx + 2, y0 + 1, hpR, 1, '#b5f5ff');
+  d.r(cx - 1, y0 + 1, 2, 2, RC.yel);
+  const body = ['..###..', '..###..', '...#...', '.#####.', '#.###.#', '#.###.#', '..###..', '..#.#..', '..#.#..', '.##.##.'];
+  const bob = Math.floor(t * 3) % 2;
+  body.forEach((row, y) => {
+    [...row].forEach((c, x) => {
+      if (c !== '#') return;
+      const rim = x === 6 || row[x + 1] !== '#';
+      d.p(cx - 12 + x, y0 + 4 + y + bob, rim ? '#ff8fd8' : '#0a0920');
+      d.p(cx + 11 - x, y0 + 4 + y + 1 - bob, rim ? '#7ee8ff' : '#0a0920');
+    });
+  });
+  if (Math.floor(t * 4) % 3 !== 0) {
+    [[0, 5], [-1, 6], [0, 7], [-1, 8], [0, 9], [-1, 10]].forEach(([dx, dy], k) => d.p(cx + dx, y0 + dy, k % 2 ? RC.yel : '#ffffff'));
+  }
+  for (let x = 0; x < w; x += 2) d.p(x0 + x, y0 + h - 1 - (roomHash(x, 9) < 0.5 ? 0 : 1), '#0a0920');  // 화면 속 관중 머리
+  const scan = Math.floor(t * 6) % (h + 6);
+  if (scan < h) d.r(x0, y0 + scan, w, 1, 'rgba(255,255,255,0.14)');
+  // LED 띠 전광판: 분홍 → 보라 → 하늘 → 청록 빛이 옆으로 흘러가요
+  const band = ['#ff45c8', '#c044e0', '#7c5cff', '#3fa8ff', '#22d3ee', '#7c5cff'];
+  for (const r of ARC_RIBBONS) {
+    for (let u = 1; u < BACK.x1 - BACK.x0; u += 1) {
+      d.p(BACK.x0 + u, BACK.y0 + r + 1, band[((Math.floor((u - t * 24) / 5) % 6) + 6) % 6]);
+    }
+  }
+  // 응원봉: 물결처럼 차례로 번쩍 들어 올려요
+  if (!arcStickList) {
+    arcStickList = [];
+    for (let v = 0; v < ARC_WALL; v += 1) {
+      for (let u = 0; u <= BACK.x1 - BACK.x0; u += 1) {
+        const inScreen = u >= sc.u0 && u <= sc.u1 && v >= sc.v0 && v <= sc.v1;
+        const s = arcadionStick(u, v);
+        if (s >= 0 && !inScreen) arcStickList.push([u, v, ARC_STICKS[s]]);
+      }
+    }
+  }
+  for (const [u, v, c] of arcStickList) {
+    if (Math.sin(u * 0.22 - t * 4 + (v > ARC_RIBBONS[0] ? 1.5 : 0)) <= 0.55) continue;
+    d.p(BACK.x0 + u, BACK.y0 + v - 1, c);
+    d.p(BACK.x0 + u, BACK.y0 + v, '#ffffff');
+  }
+  // 천장 조명에서 내려오는 빛줄기 (바닥을 천천히 훑어요)
+  ARC_LIGHTS.forEach(([ox, rgb], k) => {
+    const tx = 94 + Math.sin(t * 0.55 + k * 2.2) * 58;
+    const ty = Math.round(96 + Math.sin(t * 0.8 + k) * 8);
+    for (let y = 5; y <= ty; y += 1) {
+      const f = (y - 5) / (ty - 5);
+      const bx = ox + (tx - ox) * f;
+      const hw = 1 + f * 6;
+      d.r(Math.round(bx - hw), y, Math.round(hw * 2), 1, `rgba(${rgb},0.07)`);
+    }
+    d.r(Math.round(tx - 6), ty - 1, 12, 1, `rgba(${rgb},0.1)`);
+    d.r(Math.round(tx - 9), ty, 18, 1, `rgba(${rgb},0.12)`);
+    d.r(Math.round(tx - 6), ty + 1, 12, 1, `rgba(${rgb},0.1)`);
+  });
+}
+
 // 레졸루션 광장 야경의 옆벽: 광장을 둘러싼 가까운 빌딩 외벽
 // (depth: 뒷벽 모서리에서 앞쪽으로 몇 칸, v: 위에서 몇 칸) — 분홍 격자 외벽 · 촘촘한 창문 · 청록 글자 홀로 간판 빌딩
 function facadeColor(depth, v, left) {
@@ -1207,12 +1379,7 @@ function facadeColor(depth, v, left) {
 
 // 뒷벽 한 칸 색 (u, v: 뒷벽 안에서의 자리)
 function wallColor(style, u, v) {
-  if (style === 'grid') {
-    if (u % 30 === 0 || v % 30 === 0) return hexRGB('#6d28d9');
-    if (u % 10 === 0 || v % 10 === 0) return hexRGB('#2a1d66');
-    return hexRGB('#0f0c2e');
-  }
-  if (style === 'arena') return arenaWallColor(u, v);
+  if (style === 'arcadion') return arcadionWallColor(u, v);
   if (style === 'arcade') return arcadeWallColor(u, v);
   if (style === 'glass') return hexRGB(PANO_SKY[0]);  // 야경은 움직이니까 그릴 때마다 위에 그려요
   // panel: 솔루션 나인 벽 — 남보라 패널, 위쪽 하얀 빛줄, 비스듬히 꺾인 면, 아래쪽 분홍 네온 띠
@@ -1229,9 +1396,8 @@ function wallColor(style, u, v) {
 // 옆벽 한 칸 색 (sx: 바깥에서 몇 칸 안쪽인지 0~33)
 function sideColor(style, sx, y) {
   const lines = [5, 12, 18, 24, 29, 33];
-  const base = { grid: '#100c2e' }[style] || '#17143c';
-  if (lines.includes(sx)) return hexRGB({ grid: '#2a1d66' }[style] || '#0a0920');
-  return shade(hexRGB(base), 0.75 + sx / 140);
+  if (lines.includes(sx)) return hexRGB('#0a0920');
+  return shade(hexRGB('#17143c'), 0.75 + sx / 140);
 }
 
 // 옆벽 한 칸(x, y)을 뒷벽 무늬의 자리(u, v)로 바꿔요.
@@ -1250,12 +1416,12 @@ function sideToWall(x, y) {
   return { u, v, sx, depth, left };
 }
 
-// 옆벽 한 칸 색 (콜로세움 · 아케이드는 뒷벽과 같은 무늬를 조금 어둡게, 야경은 가까운 빌딩 외벽, 나머지는 패널 줄무늬)
+// 옆벽 한 칸 색 (아르카디온 · 아케이드는 뒷벽과 같은 무늬를 조금 어둡게, 야경은 가까운 빌딩 외벽, 나머지는 패널 줄무늬)
 function sideWallColor(style, x, y) {
-  if (style === 'arena' || style === 'arcade' || style === 'glass') {
+  if (style === 'arcadion' || style === 'arcade' || style === 'glass') {
     const { u, v, sx, depth, left } = sideToWall(x, y);
     const k = sx / (BACK.x0 - 1);
-    if (style === 'arena') return shade(arenaWallColor(u, v), 0.7 + 0.22 * k);
+    if (style === 'arcadion') return shade(arcadionWallColor(u, v), 0.6 + 0.34 * k);
     if (style === 'arcade') return shade(arcadeWallColor(u, v), 0.62 + 0.32 * k);
     return shade(facadeColor(depth, v, left), 0.58 + 0.38 * k);
   }
@@ -1264,8 +1430,13 @@ function sideWallColor(style, x, y) {
 
 // 천장 한 칸 색
 function ceilingColor(wall, x, y) {
-  // 콜로세움은 지붕이 없어서 저녁 하늘
-  if (wall === 'arena') return hexRGB(['#2a1f4a', '#3a2758', '#4e3064', '#66396c'][Math.min(3, Math.floor(y / 3))]);
+  // 아르카디온: 어두운 돔 천장에 조명 철골 두 줄 (앞줄엔 빛줄기를 쏘는 큰 조명, 뒷줄엔 분홍 · 청록 작은 불빛)
+  if (wall === 'arcadion') {
+    if (y === 3) return hexRGB(x % 4 === 0 ? '#3a3f86' : '#2a2d5a');
+    if (y === 4) return hexRGB(x % 16 === 14 ? '#fff7d6' : x % 16 === 13 || x % 16 === 15 ? '#2a2d5a' : '#0a0920');
+    if (y === 8) return hexRGB(x % 6 === 0 ? (x % 12 === 0 ? '#ff6fd6' : '#7ee8ff') : '#1d1f4a');
+    return hexRGB(y < 3 ? '#07061a' : '#0a0920');
+  }
   // 레졸루션 광장: 탁 트인 하늘 + 머리 위를 지나는 공중 다리 (밑면에 점 불빛, 아래로 청록 빛)
   if (wall === 'glass') {
     if (y >= 3 && y <= 4) return hexRGB('#0d0b28');
@@ -1290,22 +1461,31 @@ function floorColor(style, x, y) {
   const radial = (n) => x > L && Math.floor(s * n) !== Math.floor(((x - 1 - L) / Math.max(1, R - L)) * n);
   // 앞으로 퍼지는 세로줄 하나 (s 자리)
   const lineAt = (k) => x === L + Math.round((R - L) * k);
-  if (style === 'metal') {
-    if (y >= 108) return hexRGB((x + y) % 8 < 4 ? '#facc15' : '#14141a');
-    if ((x + y * 2) % 6 === 0 && y % 3 === 0) return hexRGB('#3a4150');
-    return hexRGB(y % 2 ? '#262b36' : '#2a303c');
-  }
-  if (style === 'grid') {
-    if (onRow && radial(14)) return hexRGB('#22d3ee');
-    if (onRow) return hexRGB('#0e6f84');
-    if (radial(14)) return hexRGB('#0b4f5e');
-    return shade(hexRGB('#0a0920'), 1 + (y - FLOOR_TOP) / 60);
-  }
-  if (style === 'sand') {
-    if (onRow || radial(8)) return hexRGB('#7d6038');
-    if (roomHash(x, y * 5) < 0.05) return hexRGB('#9c7a48');  // 잔금
-    const n = roomHash(Math.floor(s * 8) + band * 31, band);
-    return hexRGB(n > 0.66 ? '#b48f58' : n > 0.33 ? '#bf9960' : '#c8a46c');
+  if (style === 'ring') {
+    // 아르카디온 링 바닥: 검푸른 경기장 바닥 위에 분홍 네온 테두리의 링 (네 귀퉁이는 청록 불빛),
+    // 링 안쪽엔 청록 줄 · 가운데 두 겹 원 무늬, 링 바깥은 어둡고 줄마다 작은 점 불빛
+    const top = 78;
+    const bottom = 107;
+    const inside = s >= 0.1 && s <= 0.9 && y >= top && y <= bottom;
+    const sideEdge = (lineAt(0.1) || lineAt(0.9)) && y >= top && y <= bottom;
+    if (sideEdge && (y === top || y === bottom)) return hexRGB('#b5f5ff');
+    if (sideEdge || ((y === top || y === bottom) && inside)) return hexRGB('#ff45c8');
+    if (!inside) {
+      if (onRow && x % 3 === 0) return hexRGB('#2a2d5a');
+      return shade(hexRGB('#110e2e'), 0.85 + near * 0.3);
+    }
+    if ((lineAt(0.13) || lineAt(0.87)) && y > top + 1 && y < bottom - 1) return hexRGB('#1fb6d4');
+    if ((y === top + 2 || y === bottom - 2) && s > 0.13 && s < 0.87) return hexRGB('#1fb6d4');
+    const ell = (xx, yy, rx, ry) => ((xx - 93.5) / rx) ** 2 + ((yy - 92.5) / ry) ** 2 <= 1;
+    const edgeOf = (rx, ry) => ell(x, y, rx, ry)
+      && !(ell(x - 1, y, rx, ry) && ell(x + 1, y, rx, ry) && ell(x, y - 1, rx, ry) && ell(x, y + 1, rx, ry));
+    if (edgeOf(30, 8)) return hexRGB('#a855f7');
+    if (edgeOf(14, 3.8)) return hexRGB('#7ee8ff');
+    if (Math.abs(x - 93.5) < 1 && Math.abs(y - 92.5) < 1) return hexRGB('#f0abfc');
+    const base = mix(hexRGB('#1c1745'), hexRGB('#261e5c'), near);
+    if (onRow || radial(10)) return mix(base, hexRGB('#3a3290'), 0.5);
+    if (s < 0.13 || s > 0.87 || y <= top + 2 || y >= bottom - 2) return mix(base, hexRGB('#ff45c8'), 0.2);  // 테두리 안쪽으로 번진 분홍
+    return base;
   }
   if (style === 'plaza') {
     // 레졸루션 광장 돌바닥: 푸른 회색 돌판, 한 줄 건너 보라 빛띠 (빛띠 바로 앞은 보랏빛이 번져요)
@@ -1318,20 +1498,12 @@ function floorColor(style, x, y) {
     return stone;
   }
   if (style === 'stein') {
-    // 네온 슈타인 바닥: 분홍빛 안개가 내려앉은 보라 바닥, 빛나는 격자 줄
+    // 네온 스타인 바닥: 분홍빛 안개가 내려앉은 보라 바닥, 빛나는 격자 줄
     if (onRow) return hexRGB(row % 2 ? '#c084fc' : '#f0abfc');
     if (radial(10)) return hexRGB('#a855f7');
     const base = mix(hexRGB('#8a3fae'), hexRGB('#4a2478'), near);
     if (roomHash(x, y * 3) < 0.04) return mix(base, hexRGB('#f5d0fe'), 0.45);
     return base;
-  }
-  if (style === 'carpet') {
-    const cl = L + Math.round((R - L) * 0.36);
-    const cr = L + Math.round((R - L) * 0.64);
-    if (x === cl || x === cr) return hexRGB('#e0b040');
-    if (x > cl && x < cr) return hexRGB(roomHash(x, y * 3) < 0.08 ? '#3e2272' : '#4c2a8a');
-    if (onRow || radial(6)) return hexRGB('#120e38');
-    return shade(hexRGB('#1e1856'), 0.8 + (y - FLOOR_TOP) / 110);
   }
   // gloss: 매끈한 남보라 광장 바닥 — 큰 타일, 한 줄 건너 보라 빛띠(줄이 만나는 곳은 반짝),
   // 가운데엔 탑으로 가는 청록 두 줄, 뒷벽 쪽엔 도시 불빛이 바닥에 비친 세로 빛
@@ -1381,11 +1553,11 @@ function paintRoomBase(wall, floor) {
   }
   g.putImageData(img, 0, 0);
   const d = roomPen(g);
-  // 모서리 선: 천장 쪽은 남보라, 바닥 쪽은 네온 (걸레받이 조명 · 경기장 벽이면 금색)
-  const base = wall === 'arena' ? RC.gold : RC.pink;
-  const baseD = wall === 'arena' ? RC.goldD : RC.pinkD;
-  const edgeTop = { arena: '#d9bd88', glass: PANO_SKY[0], arcade: '#2a2d5a' }[wall] || '#3b3f9a';  // 천장과 벽이 만나는 선
-  const edgeSide = { arena: '#a8875a', glass: '#0b0a26', arcade: '#0b0a26' }[wall] || '#26215e';  // 뒷벽 양쪽 모서리
+  // 모서리 선: 천장 쪽은 남보라, 바닥 쪽은 분홍 네온 (걸레받이 조명)
+  const base = RC.pink;
+  const baseD = RC.pinkD;
+  const edgeTop = { glass: PANO_SKY[0], arcade: '#2a2d5a', arcadion: '#2a2d5a' }[wall] || '#3b3f9a';  // 천장과 벽이 만나는 선
+  const edgeSide = { glass: '#0b0a26', arcade: '#0b0a26', arcadion: '#0b0a26' }[wall] || '#26215e';  // 뒷벽 양쪽 모서리
   for (let y = 0; y < BACK.y0; y += 1) {
     const e = Math.round((BACK.x0 * y) / BACK.y0);
     d.p(e, y, edgeTop); d.p(ROOM_W - 1 - e, y, edgeTop);
@@ -1399,8 +1571,8 @@ function paintRoomBase(wall, floor) {
   d.r(BACK.x0, BACK.y0, 1, BACK.y1 - BACK.y0, edgeSide);
   d.r(BACK.x1, BACK.y0, 1, BACK.y1 - BACK.y0, edgeSide);
   d.r(BACK.x0, BACK.y0, BACK.x1 - BACK.x0 + 1, 1, edgeTop);
-  // 천장 빛줄 (하얀 빛 + 남보라 번짐, 양 끝은 분홍). 콜로세움 · 광장은 하늘이라, 아케이드는 점 불빛이라 없어요
-  if (wall === 'arena' || wall === 'glass' || wall === 'arcade') return canvas;
+  // 천장 빛줄 (하얀 빛 + 남보라 번짐, 양 끝은 분홍). 광장은 하늘이라, 아케이드 · 아르카디온은 따로 조명이 있어서 없어요
+  if (wall === 'glass' || wall === 'arcade' || wall === 'arcadion') return canvas;
   const tube = ROOM_W / 2 - 28;
   d.r(tube - 2, 4, 60, 3, '#1e2266');
   d.r(tube, 5, 56, 1, '#f1f5ff');
@@ -1524,6 +1696,8 @@ function drawRoom(t) {
     d.r(BACK.x0, BACK.y1, BACK.x1 - BACK.x0 + 1, 1, RC.pink);
   } else if (st.wall === 'arcade') {
     drawArcadeLive(d, t);
+  } else if (st.wall === 'arcadion') {
+    drawArcadionLive(d, t);
   }
 
   // 작은 캔버스에 지금까지 그린 것을 화면 캔버스로 정수 배 키워서 옮기고, 작은 캔버스는 비워요.
