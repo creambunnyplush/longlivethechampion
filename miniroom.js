@@ -773,9 +773,34 @@ function wallColor(style, u, v) {
 // 옆벽 한 칸 색 (sx: 바깥에서 몇 칸 안쪽인지 0~33)
 function sideColor(style, sx, y) {
   const lines = [5, 12, 18, 24, 29, 33];
-  const base = { arena: '#b08a55', grid: '#100c2e', glass: '#0e1136' }[style] || '#17143c';
-  if (lines.includes(sx)) return hexRGB({ arena: '#7d6038', grid: '#2a1d66' }[style] || '#0a0920');
+  const base = { grid: '#100c2e', glass: '#0e1136' }[style] || '#17143c';
+  if (lines.includes(sx)) return hexRGB({ grid: '#2a1d66' }[style] || '#0a0920');
   return shade(hexRGB(base), 0.75 + sx / 140);
+}
+
+// 옆벽 한 칸(x, y)을 뒷벽 무늬의 자리(u, v)로 바꿔요.
+// 옆벽은 비스듬히 멀어지는 벽이라, 앞(바깥)으로 올수록 무늬가 크고 넓게 보여요.
+// 뒷벽 모서리에서 무늬가 끊기지 않고 이어지게 해요 (왼쪽은 u가 0에서 거꾸로, 오른쪽은 119에서 이어서).
+function sideToWall(x, y) {
+  const left = x < BACK.x0;
+  const sx = left ? x : ROOM_W - 1 - x;                                    // 바깥에서 몇 칸 안쪽 (0~33)
+  const top = (sx * BACK.y0) / BACK.x0;                                    // 그 세로줄의 천장 쪽 끝
+  const bottom = ROOM_H - 1 - ((ROOM_H - 1 - BACK.y1) * sx) / BACK.x0;      // 그 세로줄의 바닥 쪽 끝
+  const span = bottom - top;
+  const wallH = BACK.y1 - BACK.y0 + 1;
+  const depth = Math.round((1 - wallH / span) * 140);                      // 뒷벽 모서리에서 앞쪽으로 몇 칸
+  const v = Math.min(wallH - 1, Math.max(0, Math.floor(((y - top) / span) * wallH)));
+  const u = left ? 960 - depth : BACK.x1 - BACK.x0 + depth;
+  return { u, v, sx };
+}
+
+// 옆벽 한 칸 색 (콜로세움은 뒷벽과 같은 무늬를 조금 어둡게, 나머지는 패널 줄무늬)
+function sideWallColor(style, x, y) {
+  if (style === 'arena') {
+    const { u, v, sx } = sideToWall(x, y);
+    return shade(arenaWallColor(u, v), 0.7 + (0.22 * sx) / (BACK.x0 - 1));
+  }
+  return sideColor(style, x < BACK.x0 ? x : ROOM_W - 1 - x, y);
 }
 
 // 바닥 한 칸 색
@@ -841,7 +866,7 @@ function paintRoomBase(wall, floor) {
       } else if (y > BACK.y1 && x >= floorSpan(y)[0] && x <= floorSpan(y)[1]) {
         c = floorColor(floor, x, y);
       } else {
-        c = sideColor(wall, x < BACK.x0 ? x : ROOM_W - 1 - x, y);
+        c = sideWallColor(wall, x, y);
       }
       put(x, y, c);
     }
@@ -851,9 +876,11 @@ function paintRoomBase(wall, floor) {
   // 모서리 선: 천장 쪽은 남보라, 바닥 쪽은 네온 (걸레받이 조명 · 경기장 벽이면 금색)
   const base = wall === 'arena' ? RC.gold : RC.pink;
   const baseD = wall === 'arena' ? RC.goldD : RC.pinkD;
+  const edgeTop = wall === 'arena' ? '#d9bd88' : '#3b3f9a';     // 천장과 벽이 만나는 선
+  const edgeSide = wall === 'arena' ? '#a8875a' : '#26215e';    // 뒷벽 양쪽 모서리
   for (let y = 0; y < BACK.y0; y += 1) {
     const e = Math.round((BACK.x0 * y) / BACK.y0);
-    d.p(e, y, '#3b3f9a'); d.p(ROOM_W - 1 - e, y, '#3b3f9a');
+    d.p(e, y, edgeTop); d.p(ROOM_W - 1 - e, y, edgeTop);
   }
   for (let y = BACK.y1 + 1; y < ROOM_H; y += 1) {
     const [L, R] = floorSpan(y);
@@ -861,9 +888,9 @@ function paintRoomBase(wall, floor) {
   }
   d.r(BACK.x0, BACK.y1, BACK.x1 - BACK.x0 + 1, 1, base);
   d.r(BACK.x0, BACK.y1 - 1, BACK.x1 - BACK.x0 + 1, 1, baseD);
-  d.r(BACK.x0, BACK.y0, 1, BACK.y1 - BACK.y0, '#26215e');
-  d.r(BACK.x1, BACK.y0, 1, BACK.y1 - BACK.y0, '#26215e');
-  d.r(BACK.x0, BACK.y0, BACK.x1 - BACK.x0 + 1, 1, '#3b3f9a');
+  d.r(BACK.x0, BACK.y0, 1, BACK.y1 - BACK.y0, edgeSide);
+  d.r(BACK.x1, BACK.y0, 1, BACK.y1 - BACK.y0, edgeSide);
+  d.r(BACK.x0, BACK.y0, BACK.x1 - BACK.x0 + 1, 1, edgeTop);
   // 천장 빛줄 (하얀 빛 + 남보라 번짐, 양 끝은 분홍). 콜로세움은 하늘이라 없어요
   if (wall === 'arena') return canvas;
   const tube = ROOM_W / 2 - 28;
