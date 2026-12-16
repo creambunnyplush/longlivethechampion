@@ -74,7 +74,7 @@ const DEFAULTS = {
   //   click:  hearts(하트 톡) · stars(별 반짝) · off
   //   trail:  true 이면 마우스를 따라 작은 반짝이가 남아요
   effects: { season: 'auto', cursor: 'pixel', click: 'hearts', trail: false },
-  miniroom: DEFAULT_ROOM,  // 미니룸 { v(판 번호), wall, floor, items: [{ id, type, x, y, flip }] } (miniroom.js)
+  miniroom: DEFAULT_ROOM,  // 미니룸 { v(판 번호), wall, floor, items: [{ id, type, x, y, flip }] } (miniroom.js), 내 이미지는 type 'image' + photo · layer · w · h · r
 };
 // (방명록은 따로 된 표에 저장돼서 여기 없어요)
 

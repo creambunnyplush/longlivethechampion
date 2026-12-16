@@ -3524,6 +3524,9 @@ body.editing .window-body { height: clamp(520px, calc(100vh - 180px), 740px); }
     height: auto;
   }
 
+  /* 꾸미기 모드에서도 내용만큼 길어져요 (넓은 화면용 고정 높이 때문에 아래 창들과 겹치지 않게) */
+  body.editing .window-body { height: auto; }
+
   .rings { display: none; }
   .panel { overflow: visible; }
 
@@ -4134,3 +4137,31 @@ body.pixel-cursor .miniroom-canvas.is-over-item { cursor: var(--cur-pointer); }
 }
 
 .room-pick-name { word-break: keep-all; text-align: center; }
+
+/* 고른 내 이미지: 놓는 곳 · 크기 막대 */
+.room-image-tools {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.room-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 360px;
+}
+
+.room-size-range {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--purple);
+  cursor: pointer;
+}
+
+.room-size-value {
+  min-width: 3.2em;
+  font-size: 11px;
+  color: var(--purple-deep);
+  text-align: right;
+}

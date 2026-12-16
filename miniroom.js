@@ -910,21 +910,84 @@ const room = {
   raf: 0, last: 0, visible: false,
   selected: null, drag: null,
   observers: false,
+  photos: new Map(),         // 내 이미지: 사진 id → 불러온 그림
 };
 
 function roomState() {
   return state.miniroom;
 }
 
+/* ---------- 내 이미지 (주인장이 올린 그림을 소품처럼 놓아요) ----------
+   저장 모양: { id, type: 'image', photo(사진 id), layer: 'wall'(벽에 걸기) | 'floor'(바닥에 두기),
+               w · h(가로 · 세로 칸 수), r(그림의 가로÷세로), x, y, flip }
+   도트 소품과 달리 화면 크기 그대로 또렷하게 그려요. 겹치는 순서는 도트 소품과 똑같이 지켜요. */
+const ROOM_IMAGE_MIN = 6;          // 가장 작은 가로 칸 수
+const ROOM_IMAGE_START = 40;       // 처음 놓을 때 가로 칸 수
+const ROOM_IMAGE_MAX_COUNT = 20;   // 방 하나에 넣을 수 있는 이미지 수
+
+// 소품 정보: 도트 소품은 ROOM_ITEMS 에서, 내 이미지는 저장된 크기로 만들어요
+function itemDef(it) {
+  if (it.type === 'image') return { name: '내 이미지', layer: it.layer, w: it.w, h: it.h, image: true };
+  return ROOM_ITEMS[it.type];
+}
+
+// 내 이미지가 커질 수 있는 가장 큰 가로 칸 수 (벽에 걸면 뒷벽 안, 바닥에 두면 방 안)
+function roomImageMaxW(it) {
+  const maxW = it.layer === 'wall' ? BACK.x1 - BACK.x0 - 1 : 160;
+  const maxH = it.layer === 'wall' ? BACK.y1 - BACK.y0 - 2 : 100;
+  return Math.max(ROOM_IMAGE_MIN, Math.min(maxW, Math.floor(maxH * it.r)));
+}
+
+// 가로 칸 수를 바꾸면 세로는 그림 비율대로 따라와요
+function setRoomImageSize(it, w) {
+  it.w = Math.min(Math.max(Math.round(w), ROOM_IMAGE_MIN), roomImageMaxW(it));
+  it.h = Math.max(2, Math.round(it.w / it.r));
+  clampRoomItem(it);
+}
+
+// 사진 id → 불러온 그림 (한 번 불러오면 기억해 두고, 다 불러오면 방을 다시 그려요)
+function roomPhoto(id) {
+  let entry = room.photos.get(id);
+  if (!entry) {
+    entry = { img: new Image(), ready: false };
+    room.photos.set(id, entry);
+    entry.img.decoding = 'async';
+    entry.img.addEventListener('load', () => {
+      entry.ready = true;
+      if (room.canvas) drawRoom(performance.now() / 1000);
+    });
+    Store.photoURL(id).then((url) => { entry.img.src = url; });
+  }
+  return entry.ready ? entry.img : null;
+}
+
+// 내 이미지를 화면 캔버스에 그려요 (작은 그림을 크게 키울 때는 도트가 뭉개지지 않게, 큰 그림을 줄일 때는 부드럽게)
+function drawRoomImage(out, img, it) {
+  const s = room.scale;
+  const w = it.w * s;
+  const h = it.h * s;
+  out.save();
+  out.imageSmoothingEnabled = w < img.naturalWidth;
+  out.imageSmoothingQuality = 'high';
+  if (it.flip) {
+    out.translate((it.x + it.w) * s, it.y * s);
+    out.scale(-1, 1);
+  } else {
+    out.translate(it.x * s, it.y * s);
+  }
+  out.drawImage(img, 0, 0, w, h);
+  out.restore();
+}
+
 function roomItemsInOrder() {
-  const items = roomState().items.filter((it) => ROOM_ITEMS[it.type]);
-  const layerOf = (it) => ROOM_ITEMS[it.type].layer;
+  const items = roomState().items.filter((it) => itemDef(it));
+  const layerOf = (it) => itemDef(it).layer;
   const rugs = items.filter((it) => layerOf(it) === 'rug');
   const walls = items.filter((it) => layerOf(it) === 'wall');
   // 바닥 소품은 아래쪽(앞)에 있을수록 나중에 그려서 앞에 보여요
   const floors = items.filter((it) => layerOf(it) === 'floor')
     .map((it, i) => ({ it, i }))
-    .sort((a, b) => (a.it.y + ROOM_ITEMS[a.it.type].h) - (b.it.y + ROOM_ITEMS[b.it.type].h) || a.i - b.i)
+    .sort((a, b) => (a.it.y + itemDef(a.it).h) - (b.it.y + itemDef(b.it).h) || a.i - b.i)
     .map(({ it }) => it);
   return [...walls, ...rugs, ...floors];
 }
@@ -948,8 +1011,25 @@ function drawRoom(t) {
     d.r(BACK.x0, BACK.y1, BACK.x1 - BACK.x0 + 1, 1, RC.pink);
   }
 
+  // 작은 캔버스에 지금까지 그린 것을 화면 캔버스로 정수 배 키워서 옮기고, 작은 캔버스는 비워요.
+  // (내 이미지를 만나면 먼저 옮겨 두고 그 위에 이미지를 또렷하게 그려요 → 겹치는 순서가 그대로예요)
+  const out = room.ctx;
+  out.clearRect(0, 0, room.canvas.width, room.canvas.height);
+  const flush = () => {
+    out.imageSmoothingEnabled = false;
+    out.drawImage(room.small, 0, 0, room.canvas.width, room.canvas.height);
+    g.clearRect(0, 0, ROOM_W, ROOM_H);
+  };
+
   roomItemsInOrder().forEach((it) => {
-    const def = ROOM_ITEMS[it.type];
+    const def = itemDef(it);
+    if (def.image) {
+      const img = roomPhoto(it.photo);
+      if (!img) return;  // 아직 불러오는 중이면 다 불러온 뒤에 그려요
+      flush();
+      drawRoomImage(out, img, it);
+      return;
+    }
     g.save();
     if (it.flip && def.flip !== false) {
       g.translate(it.x + def.w, it.y);
@@ -964,7 +1044,7 @@ function drawRoom(t) {
   // 꾸미기 모드에서 고른 소품: 반짝이는 점선 네모
   const sel = room.selected && st.items.find((it) => it.id === room.selected);
   if (sel && editing) {
-    const def = ROOM_ITEMS[sel.type];
+    const def = itemDef(sel);
     const x0 = sel.x - 1;
     const y0 = sel.y - 1;
     const w = def.w + 2;
@@ -980,10 +1060,8 @@ function drawRoom(t) {
     }
   }
 
-  // 작은 그림을 화면 캔버스에 정수 배로 키워서
-  room.ctx.imageSmoothingEnabled = false;
-  room.ctx.clearRect(0, 0, room.canvas.width, room.canvas.height);
-  room.ctx.drawImage(room.small, 0, 0, room.canvas.width, room.canvas.height);
+  // 남은 것(마지막 이미지 뒤의 소품 · 고른 소품 네모)을 화면 캔버스로
+  flush();
 }
 
 // 화면 크기에 맞춰 한 칸을 몇 픽셀로 키울지 정해요 (늘 정수 배 → 도트가 또렷해요)
@@ -1033,7 +1111,7 @@ function roomItemAt(p) {
   const order = roomItemsInOrder();
   for (let i = order.length - 1; i >= 0; i -= 1) {
     const it = order[i];
-    const def = ROOM_ITEMS[it.type];
+    const def = itemDef(it);
     if (p.x >= it.x && p.x < it.x + def.w && p.y >= it.y && p.y < it.y + def.h) return it;
   }
   return null;
@@ -1041,7 +1119,7 @@ function roomItemAt(p) {
 
 // 소품이 방 밖으로 나가지 않게 (벽 소품은 뒷벽 안, 바닥 소품은 바닥 위)
 function clampRoomItem(it) {
-  const def = ROOM_ITEMS[it.type];
+  const def = itemDef(it);
   if (def.layer === 'wall') {
     it.x = Math.min(Math.max(it.x, BACK.x0 + 1), Math.max(BACK.x0 + 1, BACK.x1 - def.w));
     it.y = Math.min(Math.max(it.y, BACK.y0 + 1), Math.max(BACK.y0 + 1, BACK.y1 - 1 - def.h));
@@ -1065,7 +1143,8 @@ function normalizeMiniroom() {
   if (!ROOM_WALLS.some(([v]) => v === st.wall)) st.wall = DEFAULT_ROOM.wall;
   if (!ROOM_FLOORS.some(([v]) => v === st.floor)) st.floor = DEFAULT_ROOM.floor;
   st.items = (Array.isArray(st.items) ? st.items : structuredClone(DEFAULT_ROOM.items))
-    .filter((it) => it && typeof it === 'object' && ROOM_ITEMS[it.type])
+    .filter((it) => it && typeof it === 'object'
+      && (ROOM_ITEMS[it.type] || (it.type === 'image' && typeof it.photo === 'string' && it.photo)))
     .map((it) => {
       const item = {
         id: typeof it.id === 'string' && it.id ? it.id : uid(),
@@ -1074,6 +1153,13 @@ function normalizeMiniroom() {
         y: Number.isFinite(it.y) ? Math.round(it.y) : 80,
         flip: it.flip === true,
       };
+      if (it.type === 'image') {
+        item.photo = it.photo;
+        item.layer = it.layer === 'wall' ? 'wall' : 'floor';
+        item.r = Number.isFinite(it.r) && it.r > 0 ? Math.min(Math.max(it.r, 0.1), 10) : 1;
+        setRoomImageSize(item, Number.isFinite(it.w) ? it.w : ROOM_IMAGE_START);  // 세로 칸 수 · 자리도 여기서 맞춰요
+        return item;
+      }
       clampRoomItem(item);
       return item;
     })
@@ -1081,7 +1167,7 @@ function normalizeMiniroom() {
 }
 
 function roomLabel() {
-  const names = roomState().items.map((it) => ROOM_ITEMS[it.type]?.name).filter(Boolean);
+  const names = roomState().items.map((it) => itemDef(it)?.name).filter(Boolean);
   return names.length ? `미니룸: ${names.join(', ')}` : '미니룸 (아직 비어 있어요)';
 }
 
@@ -1110,7 +1196,7 @@ function setupRoom() {
   room.canvas.addEventListener('pointermove', (event) => {
     if (room.drag) return;
     const it = roomItemAt(roomPoint(event));
-    room.canvas.title = it ? ROOM_ITEMS[it.type].name : '';
+    room.canvas.title = it ? itemDef(it).name : '';
     room.canvas.classList.toggle('is-over-item', Boolean(it) && editing);
   });
 
@@ -1149,14 +1235,22 @@ function setupRoom() {
   room.canvas.addEventListener('pointerup', endDrag);
   room.canvas.addEventListener('pointercancel', endDrag);
 
-  // 고른 소품을 키보드로: 화살표 = 한 칸 (Shift 누르면 네 칸), Delete = 빼기
+  // 고른 소품을 키보드로: 화살표 = 한 칸 (Shift 누르면 네 칸), Delete = 빼기,
+  // 내 이미지는 + / - 로 크기도 바꿔요
   room.canvas.addEventListener('keydown', (event) => {
     if (!editing || !room.selected) return;
     const it = roomState().items.find((x) => x.id === room.selected);
     if (!it) return;
     const step = event.shiftKey ? 4 : 1;
     const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
-    if (move) {
+    const grow = { '+': 2, '=': 2, '-': -2, _: -2 }[event.key];
+    if (it.type === 'image' && grow) {
+      event.preventDefault();
+      setRoomImageSize(it, it.w + grow);
+      saveLater('miniroom');
+      renderRoomTools();
+      drawRoom(performance.now() / 1000);
+    } else if (move) {
       event.preventDefault();
       it.x += move[0];
       it.y += move[1];
@@ -1172,12 +1266,128 @@ function setupRoom() {
 
 function removeRoomItem(id) {
   const st = roomState();
+  const gone = st.items.find((x) => x.id === id);
   st.items = st.items.filter((x) => x.id !== id);
   if (room.selected === id) room.selected = null;
-  saveNow('miniroom');
+  // 내 이미지는 방에서 빼면 사진 창고에서도 지워요 (저장이 된 뒤에만)
+  saveNow('miniroom').then((ok) => {
+    if (ok && gone?.type === 'image') forgetRoomPhotos([gone.photo]);
+  });
   renderRoomTools();
   drawRoom(performance.now() / 1000);
   room.canvas.setAttribute('aria-label', roomLabel());
+}
+
+// 방에서 빠진 내 이미지들을 사진 창고에서 지워요 (다른 자리에 같은 사진이 남아 있으면 그대로)
+function forgetRoomPhotos(ids) {
+  const still = new Set(roomState().items.filter((x) => x.type === 'image').map((x) => x.photo));
+  ids.filter((pid) => pid && !still.has(pid)).forEach((pid) => {
+    room.photos.delete(pid);
+    Store.removePhoto(pid);
+  });
+}
+
+// 이미지 올리기: 사진을 줄여서 올리고, 방 가운데(바닥)에 놓아요
+async function addRoomImage(file, status) {
+  const st = roomState();
+  if (st.items.filter((x) => x.type === 'image').length >= ROOM_IMAGE_MAX_COUNT) {
+    status.textContent = `이미지는 ${ROOM_IMAGE_MAX_COUNT}개까지 넣을 수 있어요.`;
+    return;
+  }
+  status.textContent = '이미지 올리는 중…';
+  let photo;
+  try {
+    photo = await uploadSmall(file, 800, true);  // 투명한 부분(PNG)은 그대로, 큰 사진은 800px로 줄여요
+  } catch (error) {
+    status.textContent = error.message;
+    return;
+  }
+  // 그림을 불러와서 가로÷세로 비율을 알아내요
+  const img = new Image();
+  img.src = await Store.photoURL(photo);
+  try {
+    await img.decode();
+  } catch {
+    Store.removePhoto(photo);
+    status.textContent = '그림을 읽지 못했어요. 다른 그림으로 해 주세요.';
+    return;
+  }
+  room.photos.set(photo, { img, ready: true });
+  const item = {
+    id: uid(), type: 'image', photo, layer: 'floor',
+    r: Math.min(Math.max(img.naturalWidth / img.naturalHeight, 0.1), 10),
+    x: 0, y: 0, w: ROOM_IMAGE_START, h: 0, flip: false,
+  };
+  setRoomImageSize(item, ROOM_IMAGE_START);
+  item.x = Math.round((ROOM_W - item.w) / 2);
+  item.y = 100 - item.h;
+  clampRoomItem(item);
+  st.items.push(item);
+  room.selected = item.id;
+  if (!(await saveNow('miniroom'))) {
+    st.items = st.items.filter((x) => x.id !== item.id);
+    room.selected = null;
+    Store.removePhoto(photo);
+    renderRoomTools();
+    drawRoom(performance.now() / 1000);
+    $('miniroom-edit').querySelector('.room-image-status')?.replaceChildren('저장하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.');
+    return;
+  }
+  renderRoomTools();
+  drawRoom(performance.now() / 1000);
+  room.canvas.setAttribute('aria-label', roomLabel());
+}
+
+// 고른 내 이미지 고치기: 놓는 곳(바닥 · 벽) + 크기 막대
+function roomImageTools(sel) {
+  const wrap = el('div', 'room-image-tools');
+
+  const layers = el('div', 'bg-fits');
+  layers.setAttribute('role', 'group');
+  layers.setAttribute('aria-label', '놓는 곳');
+  [['floor', '바닥에 두기'], ['wall', '벽에 걸기']].forEach(([value, name]) => {
+    const b = button(name, 'mini-btn clicker-chip', () => {
+      if (sel.layer === value) return;
+      sel.layer = value;
+      sel.x = Math.round((ROOM_W - sel.w) / 2);
+      sel.y = value === 'wall' ? Math.round((BACK.y0 + BACK.y1 - sel.h) / 2) : 100 - sel.h;
+      setRoomImageSize(sel, sel.w);  // 벽은 바닥보다 작아서, 크기도 벽 안에 맞춰요
+      saveNow('miniroom');
+      renderRoomTools();
+      drawRoom(performance.now() / 1000);
+    });
+    b.setAttribute('aria-pressed', String(sel.layer === value));
+    layers.append(b);
+  });
+
+  // 크기: 막대를 끌거나 [−] [+] (가로 크기를 바꾸면 세로는 그림 비율대로 따라와요)
+  const size = el('div', 'room-size');
+  const range = el('input', 'room-size-range');
+  range.type = 'range';
+  range.min = String(ROOM_IMAGE_MIN);
+  range.max = String(roomImageMaxW(sel));
+  range.step = '1';
+  range.value = String(sel.w);
+  range.setAttribute('aria-label', '이미지 크기');
+  const value = el('span', 'room-size-value');
+  const show = () => { value.textContent = `${Math.round((sel.w / ROOM_W) * 100)}%`; };
+  const apply = (w) => {
+    setRoomImageSize(sel, w);
+    range.value = String(sel.w);
+    show();
+    saveLater('miniroom');
+    drawRoom(performance.now() / 1000);
+  };
+  range.addEventListener('input', () => apply(Number(range.value)));
+  const smaller = button('−', 'mini-btn', () => apply(sel.w - 2));
+  const bigger = button('+', 'mini-btn', () => apply(sel.w + 2));
+  smaller.setAttribute('aria-label', '작게');
+  bigger.setAttribute('aria-label', '크게');
+  size.append(smaller, range, bigger, value);
+  show();
+
+  wrap.append(el('p', 'intro-row-title', '놓는 곳'), layers, el('p', 'intro-row-title', '크기'), size);
+  return wrap;
 }
 
 // 소품 견본 그림 (꾸미기 칸의 단추에 넣어요)
@@ -1231,7 +1441,7 @@ function renderRoomTools() {
   const selBox = el('div', 'my-banner-info room-selected');
   const sel = room.selected && st.items.find((it) => it.id === room.selected);
   if (sel) {
-    const def = ROOM_ITEMS[sel.type];
+    const def = itemDef(sel);
     const tools = el('div', 'item-tools');
     const flip = button('좌우 뒤집기', 'mini-btn', () => {
       sel.flip = !sel.flip;
@@ -1246,6 +1456,7 @@ function renderRoomTools() {
     });
     tools.append(flip, order(1), order(-1), button('방에서 빼기', 'mini-btn danger', () => removeRoomItem(sel.id)));
     selBox.append(el('p', 'intro-row-title', `고른 소품: ${def.name}`), tools);
+    if (sel.type === 'image') selBox.append(roomImageTools(sel));
   } else {
     selBox.append(el('p', 'intro-row-title', '고른 소품: 없음'),
       el('p', 'banner-tip', '방 안의 소품을 누르면 골라져요. 누른 채로 끌면 옮겨지고, 고른 뒤 키보드 화살표로 한 칸씩 움직일 수도 있어요.'));
@@ -1278,11 +1489,35 @@ function renderRoomTools() {
   });
   pickBox.append(el('p', 'intro-row-title', '소품 넣기 (누르면 방 가운데에 놓여요)'), picks);
 
+  // 내 이미지 넣기
+  const imageBox = el('div', 'my-banner-info');
+  const fileInput = el('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.hidden = true;
+  const status = el('p', 'banner-status room-image-status');
+  status.setAttribute('aria-live', 'polite');
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (file) addRoomImage(file, status);
+  });
+  const imageTools = el('div', 'item-tools my-banner-edit');
+  imageTools.append(button('이미지 올리기', 'mini-btn', () => fileInput.click()));
+  imageBox.append(
+    el('p', 'intro-row-title', '이미지 넣기'),
+    imageTools,
+    status,
+    fileInput,
+    el('p', 'banner-tip', '올린 이미지는 방 가운데 바닥에 놓여요. 누르면 골라지고, 끌어서 옮기고, 아래 [크기] 막대로 크기를 바꿔요. 배경이 투명한 PNG는 투명한 그대로 놓여요.'),
+  );
+
   const resetBox = el('div', 'item-tools');
   resetBox.append(confirmButton('처음 방으로 되돌리기', 'mini-btn danger', '정말 되돌릴까요?', () => {
+    const photos = st.items.filter((x) => x.type === 'image').map((x) => x.photo);
     state.miniroom = structuredClone(DEFAULT_ROOM);
     room.selected = null;
-    saveNow('miniroom');
+    saveNow('miniroom').then((ok) => { if (ok) forgetRoomPhotos(photos); });
     renderRoomTools();
     drawRoom(performance.now() / 1000);
     room.canvas.setAttribute('aria-label', roomLabel());
@@ -1292,6 +1527,7 @@ function renderRoomTools() {
     chips('벽지', ROOM_WALLS, 'wall'),
     chips('바닥', ROOM_FLOORS, 'floor'),
     selBox,
+    imageBox,
     pickBox,
     el('p', 'banner-tip', '바닥 소품은 아래쪽(앞)에 둘수록 앞에 보여요. 벽 소품은 [앞으로]·[뒤로]로 겹치는 순서를 바꿔요.'),
     resetBox,
