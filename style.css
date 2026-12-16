@@ -3986,6 +3986,50 @@ body.pixel-cursor :is(input:not([type="checkbox"], [type="radio"], [type="file"]
 
 .ns-line-bubble.is-pop { animation: ns-pop 0.28s steps(4); }
 
+/* 캐릭터 사진을 누르면: 사진 위쪽에 말풍선이 겹쳐 떠요 (꼬리는 아래, 사진 쪽을 가리켜요) */
+.ns-quip-pic {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+button.ns-photo.is-talk { cursor: pointer; }
+
+.ns-quip-pic .ns-line-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);  /* 사진 바로 위에 떠요 (꼬리 끝만 사진에 닿고, 카드 테두리 위로 넘어가도 괜찮아요) */
+  z-index: 2;
+  width: max-content;
+  max-width: min(240px, 80vw);  /* 긴 한마디는 두세 줄로 접혀요 */
+  margin: 0;
+  text-align: center;
+  translate: -50% 0;
+  pointer-events: none;  /* 말풍선 위를 눌러도 사진을 누른 것처럼 다음 한마디가 나와요 */
+}
+
+.ns-quip-pic .ns-line-bubble::before {
+  top: auto;
+  bottom: -8px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* 사진 오른쪽 아래 작은 말풍선 표시: 눌러 보라는 뜻 */
+.ns-quip-badge {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--ns-main, var(--purple));
+  background: #fff;
+  box-shadow: 0 0 0 2px var(--ns-main, var(--purple));
+  pointer-events: none;
+}
+
+.ns-quip-badge svg { display: block; }
+
 @keyframes ns-pop {
   0%   { transform: translateY(4px) scale(0.85); opacity: 0; }
   100% { transform: none; opacity: 1; }
