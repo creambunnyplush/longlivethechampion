@@ -1612,31 +1612,74 @@ function drawCostaLive(d, t) {
   };
   const rgba = (hex, a) => { const [r, g, b] = hexRGB(hex); return `rgba(${r},${g},${b},${a.toFixed(2)})`; };
 
-  // 여름 축제 불꽃놀이 (7초에 한 번, 하늘에만)
-  const cyc = Math.floor(t / 7);
-  const ph = t - cyc * 7;
-  if (ph < 1.9) {
-    const fu = 50 + Math.floor(roomHash(cyc, 1) * 100);
-    const fv = 6 + Math.floor(roomHash(cyc, 2) * 12);
-    const col = ['#ffd27a', '#ff8fa0', '#9fe8ff', '#c4a8ff'][Math.floor(roomHash(cyc, 3) * 4)];
+  // 여름 축제 불꽃놀이 (하늘에만). 불꽃 여섯 개가 저마다 2.4~4.4초마다 번갈아 올라가서, 늘 두세 개씩 터져 있어요.
+  // 모양은 세 가지: 둥근 불꽃 · 두 겹 불꽃(안쪽은 다른 색) · 금빛 실버들(끝이 길게 흘러내려요).
+  // 막 터졌을 땐 바다에 불꽃빛이 살짝 비쳐요. 18초마다 한가운데서 큰 불꽃이 한꺼번에 터지는 마무리도 있어요
+  const FW_COLORS = ['#ffd27a', '#ff8fa0', '#9fe8ff', '#c4a8ff', '#a8ffb0', '#ffb070'];
+  const burst = (fu, fv, ph, col, type, size, seed) => {
+    if (ph < 0) return;
     if (ph < 0.5) {
-      dot(fu, fv + (0.5 - ph) * 30, '#fff4d0', ['sky']);
-    } else {
-      // 사방으로 뻗는 빛줄기 (끝은 진하게, 안쪽은 흐리게), 끝날 즈음엔 살짝 처지며 반짝여요
-      const p = (ph - 0.5) / 1.4;
-      const r = 2 + p * 10;
-      const fade = 1 - p;
-      const drop = p * p * 4;
-      if (p < 0.15) dot(fu, fv, '#ffffff', ['sky']);
-      for (let k = 0; k < 12; k += 1) {
-        const a = (k * Math.PI) / 6 + cyc;
-        const ca = Math.cos(a);
-        const sa = Math.sin(a) * 0.85;
-        dot(fu + ca * r, fv + sa * r + drop, rgba(col, fade), ['sky']);
-        dot(fu + ca * (r - 1.5), fv + sa * (r - 1.5) + drop, rgba(col, fade * 0.55), ['sky']);
-        if (p > 0.45 && (k + Math.floor(t * 8)) % 3 === 0) dot(fu + ca * (r + 1), fv + sa * (r + 1) + drop + 1, rgba('#fff4d0', fade), ['sky']);
+      // 올라가는 불씨와 꼬리
+      const y = fv + (0.5 - ph) * 34;
+      dot(fu, y, '#fff4d0', ['sky']);
+      dot(fu, y + 1, 'rgba(255,214,150,0.6)', ['sky']);
+      dot(fu, y + 2, 'rgba(255,214,150,0.3)', ['sky']);
+      return;
+    }
+    const p = (ph - 0.5) / 1.6;
+    if (p >= 1) return;
+    const fade = 1 - p;
+    const r = 2 + p * size;
+    const drop = p * p * (type === 2 ? 8 : 4);
+    if (p < 0.15) {
+      dot(fu, fv, '#ffffff', ['sky']);
+      [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dx, dy]) => dot(fu + dx, fv + dy, rgba(col, 0.8), ['sky']));
+    }
+    const inner = FW_COLORS[(FW_COLORS.indexOf(col) + 2) % FW_COLORS.length];
+    const main = type === 2 ? '#ffd27a' : col;
+    const rays = size > 15 ? 18 : type === 1 ? 14 : 12;   // 마무리 큰 불꽃은 빛줄기도 더 많이
+    for (let i = 0; i < rays; i += 1) {
+      const a = (i * 2 * Math.PI) / rays + seed;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a) * 0.85;
+      dot(fu + ca * r, fv + sa * r + drop, rgba(main, fade), ['sky']);
+      dot(fu + ca * (r - 1.5), fv + sa * (r - 1.5) + drop * 0.8, rgba(main, fade * 0.55), ['sky']);
+      if (type === 1) dot(fu + ca * r * 0.5, fv + sa * r * 0.5 + drop, rgba(inner, fade), ['sky']);
+      if (type === 2) {
+        for (let j = 1; j <= 3; j += 1) dot(fu + ca * r, fv + sa * r + drop + j * 1.6 * p, rgba('#ffc060', fade * (0.65 - j * 0.15)), ['sky']);
+      }
+      if (p > 0.45 && (i + Math.floor(t * 8)) % 3 === 0) dot(fu + ca * (r + 1), fv + sa * (r + 1) + drop + 1, rgba('#fff4d0', fade), ['sky']);
+    }
+    // 바다에 비친 불꽃빛
+    if (p < 0.5) {
+      for (let j = 0; j < 4; j += 1) {
+        dot(fu - 3 + roomHash(seed + j, Math.floor(t * 6)) * 6, HZ + 2 + j * 2, rgba(main, (0.5 - p) * 0.9), ['sea']);
       }
     }
+  };
+  for (let k = 0; k < 6; k += 1) {
+    const period = 2.4 + k * 0.4;
+    const tt = t + k * 1.37;
+    const cyc = Math.floor(tt / period);
+    const seed = cyc * 11 + k * 101;
+    burst(
+      28 + Math.floor(roomHash(seed, 1) * 132),
+      5 + Math.floor(roomHash(seed, 2) * 18),
+      tt - cyc * period,
+      FW_COLORS[Math.floor(roomHash(seed, 3) * FW_COLORS.length)],
+      Math.floor(roomHash(seed, 4) * 3),
+      7 + roomHash(seed, 5) * 6,
+      seed,
+    );
+  }
+  // 마무리 큰 불꽃 (18초마다 가운데 위에서 세 개가 거의 한꺼번에)
+  const fin = t % 18;
+  if (fin < 2.6) {
+    const round = Math.floor(t / 18);
+    [[-34, 0, 0], [0, 0.25, 1], [34, 0.5, 2]].forEach(([dx, delay, type], i) => {
+      const seed = round * 7 + i * 3;
+      burst(94 + dx, 10 + (i % 2) * 3, fin - delay, FW_COLORS[(round + i) % FW_COLORS.length], type, 18, seed);
+    });
   }
   // 갈매기 네 마리 (날개를 퍼덕여요)
   for (let k = 0; k < 4; k += 1) {
