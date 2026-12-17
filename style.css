@@ -4302,6 +4302,14 @@ body.pixel-cursor .miniroom-canvas.is-over-item { cursor: var(--cur-pointer); }
 
 .room-pick-name { word-break: keep-all; text-align: center; }
 
+/* 소품 넣기: 놓는 곳마다 나눈 작은 제목 */
+.room-pick-group {
+  margin: 10px 0 6px;
+  font-size: 11px;
+  font-weight: bold;
+  color: var(--purple-deep);
+}
+
 /* 고른 내 이미지: 놓는 곳 · 크기 막대 */
 .room-image-tools {
   display: grid;

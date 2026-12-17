@@ -1,7 +1,8 @@
 /* =========================================================
    miniroom.js — 홈 화면의 "미니룸"
    여름 바닷가 "코스타 델 솔"(파이널판타지14 동부 라노시아의 해변 휴양지) 풍경 한 장 위에
-   바닷가 소품(비치 파라솔 · 선베드 · 모래성 · 비치 바 · 티키 횃불 · 모닥불 · 해먹 · 돛단배 · 돌고래 …)을 놓는 미니룸이에요.
+   바닷가 소품을 놓는 미니룸이에요. 소품은 파이널판타지14 하우징 가구 · 홍련제(여름 축제) 보상 · 림사 로민사 항구를 참고했어요
+   (린넨 파라솔 · 비치 체어 · 섬 파라솔 테이블 · 홍련제 등롱 · 모그리 / 초코보 / 봄 튜브 · 비공정 · 리바이어선 …).
    풍경: 흰 모래 · 야자수 · 물 위 오두막 · 곶 위의 등대 · 노을 · 축제 줄 전구와 불꽃.
    하늘은 보는 사람 컴퓨터의 시계를 따라 일출 · 낮 · 일몰 · 밤으로 바뀌고, 밤엔 소품도 같이 어두워져요 (불빛만 환하게).
    전부 도트(픽셀)로 그린 팬 그림이에요.
@@ -10,7 +11,7 @@
 
    · 방은 가로 188칸 × 세로 112칸짜리 작은 그림이에요. 화면에는 한 칸을 정수 배로 키워서 또렷하게 보여 줘요.
    · 소품은 꾸미기 모드에서 골라 넣고, 방 안에서 끌어서 옮겨요.
-     "뒤쪽 하늘 · 바다" 소품(연 · 돛단배 · 돌고래)은 풍경 안쪽에, 나머지는 앞쪽 모래사장 위에 놓여요.
+     "뒤쪽 하늘 · 바다" 소품(연 · 비공정 · 범선 · 리바이어선 등)은 풍경 안쪽에, 나머지는 앞쪽 모래사장 위에 놓여요.
    · 저장은 site_data 표의 'miniroom' 이름으로 돼요 (script.js의 saveLater 같은 걸 빌려 써요).
    · 이 파일은 script.js보다 먼저 읽혀요. 그래서 맨 바깥에서는 script.js의 것을 바로 쓰지 않고,
      함수가 불릴 때(홈페이지가 다 열린 뒤)만 써요.
@@ -139,50 +140,74 @@ function glowHalo(d, cx, cy, r, rgb, a) {
   }
 }
 
+// 줄무늬 파라솔 (모래 위 그림자 · 나무 기둥 · 물결 가장자리). colors: [가 색, 나 색], 색마다 [기본, 꼭대기 빛, 오른쪽 그늘, 가장자리 그늘, 물결 끝]
+const PARASOL_PINK = [['#ff7aa2', '#ffa0bf', '#d94f80', '#d94f80', '#c2406f'], ['#fff8ec', '#ffffff', '#e2d4bc', '#d9cbb2', '#c9bca4']];
+const PARASOL_TEAL = [['#5fe0d0', '#b8fff6', '#24b3a8', '#24b3a8', '#137a74'], ['#ffd84a', '#fff3a8', '#e8a92a', '#e8a92a', '#b0761c']];
+function drawParasol(d, [a, b]) {
+  sandShadow(d, 12, 34, 12, 1, 0.24);
+  d.r(13, 33, 5, 1, '#d6b67c');                                // 모래 둔덕
+  d.r(15, 11, 1, 23, '#d9a066'); d.r(16, 11, 1, 23, '#8a5a34');  // 기둥
+  const cx = 15.5;
+  const panelOf = (x, y) => Math.floor((Math.atan2(x - cx, 15 - y) + Math.PI / 2) / (Math.PI / 8));
+  for (let y = 2; y <= 12; y += 1) {
+    const dy = (y - 12.5) / 11;
+    const hw = 14.6 * Math.sqrt(Math.max(0, 1 - dy * dy));
+    for (let x = Math.ceil(cx - hw); x <= Math.floor(cx + hw); x += 1) {
+      const c = panelOf(x, y) % 2 === 0 ? a : b;
+      d.p(x, y, y === 12 ? c[3] : x - cx > 6 ? c[2] : y <= 4 ? c[1] : c[0]);
+    }
+  }
+  for (let x = 2; x <= 29; x += 1) if ((x + 1) % 4 < 2) d.p(x, 13, (panelOf(x, 12) % 2 === 0 ? a : b)[4]);  // 물결 가장자리
+  d.r(14, 1, 3, 1, '#eadfcc'); d.p(15, 0, '#8a5a34'); d.p(16, 0, '#8a5a34');  // 꼭지
+}
+
+// 홍련제 등롱의 둥근 종이 등롱 두 개 (lit: 해가 진 뒤 불 켜진 모습)
+function drawPaperLanterns(d, t, lit) {
+  const sway = Math.round(Math.sin(t * 1.6) * 0.6);
+  [[8, 6, '#ff9a3c', '#ffc07a', '#d9661c'], [15, 9, '#ffd84a', '#fff3a8', '#e8a92a']].forEach(([cx, top, c, cl, cd], i) => {
+    const sx = cx + (i ? -sway : sway);
+    if (!lit) d.r(cx, 4, 1, top - 4, '#3d2a1a');
+    d.r(sx - 2, top, 5, 1, '#3d2a1a');
+    fillOval(sx, top + 4, 3, 3.4, (x, y, nx) => {
+      const rib = (y - top) % 2 === 0;
+      if (lit) d.p(x, y, rib ? c : nx < -0.3 ? '#fff8e0' : cl);
+      else d.p(x, y, rib ? cd : nx < -0.4 ? cl : c);
+    });
+    d.r(sx - 2, top + 8, 5, 1, '#3d2a1a');
+    d.p(sx, top + 9, cd);
+  });
+}
+
+// 홍련제 망루 발판 아래 매단 작은 등롱 두 개
+function drawTowerLanterns(d, lit) {
+  [7, 18].forEach((x) => {
+    d.p(x, 17, '#3d2a1a');
+    d.r(x - 1, 18, 3, 3, lit ? '#ffc07a' : '#ff9a3c');
+    d.p(x - 1, 18, lit ? '#fff3c8' : '#ffc07a');
+    d.r(x - 1, 20, 3, 1, lit ? '#ffd9a8' : '#d9661c');
+    d.p(x, 21, '#3d2a1a');
+  });
+}
+
 /* ---------- 소품 ----------
-   코스타 델 솔 바닷가에 어울리는 여름 소품이에요.
+   코스타 델 솔 바닷가에 어울리는 여름 소품이에요. 파이널판타지14의 하우징 가구 · 섬 생활 가구 ·
+   홍련제(여름 축제 "문파이어 페어") 보상 · 림사 로민사 항구 분위기를 참고했어요 (이름만 참고, 그림은 새로 그린 팬 그림).
    layer: wall(뒤쪽 하늘 · 바다에 띄우기) · floor(모래 위에 두기) · rug(모래에 깔기, 늘 맨 아래)
    flip: false 이면 좌우로 안 뒤집혀요 (글자가 있거나 좌우가 똑같은 것)
    draw(d, t, it, env): 소품 그리기 (env.time: dawn · day · dusk · night — 밤엔 소품도 같이 어두워져요)
    glow(d, t, it, env): 밤에도 어두워지지 않는 불빛 (횃불 · 모닥불 · 줄 전구). 소품을 그린 뒤 맨 위에 그려요
-   (꾸미기 칸에도 이 순서로 나와요) */
+   (꾸미기 칸에서는 ROOM_PICK_ORDER 순서로, 놓는 곳마다 나눠서 나와요) */
 const ROOM_ITEMS = {
   parasol: {
-    // 분홍 · 크림 줄무늬 비치 파라솔 (가장자리는 물결 모양, 모래에 비스듬한 그림자)
-    name: '비치 파라솔', layer: 'floor', w: 30, h: 36, flip: true,
+    // 린넨 파라솔 (하우징 가구 "린넨 파라솔" 참고): 분홍 · 크림 줄무늬, 가장자리는 물결 모양
+    name: '린넨 파라솔', layer: 'floor', w: 30, h: 36, flip: true,
     draw(d) {
-      sandShadow(d, 12, 34, 12, 1, 0.24);
-      d.r(13, 33, 5, 1, '#d6b67c');                                // 모래 둔덕
-      d.r(15, 11, 1, 23, '#d9a066'); d.r(16, 11, 1, 23, '#8a5a34');  // 기둥
-      const cx = 15.5;
-      for (let y = 2; y <= 12; y += 1) {
-        const dy = (y - 12.5) / 11;
-        const hw = 14.6 * Math.sqrt(Math.max(0, 1 - dy * dy));
-        for (let x = Math.ceil(cx - hw); x <= Math.floor(cx + hw); x += 1) {
-          const ang = Math.atan2(x - cx, 15 - y);                 // 꼭대기에서 퍼지는 줄무늬
-          const panel = Math.floor((ang + Math.PI / 2) / (Math.PI / 8));
-          const pink = panel % 2 === 0;
-          const right = x - cx > 6;
-          const top = y <= 4;
-          let c = pink ? (right ? '#d94f80' : top ? '#ffa0bf' : '#ff7aa2') : (right ? '#e2d4bc' : top ? '#ffffff' : '#fff8ec');
-          if (y === 12) c = pink ? '#d94f80' : '#d9cbb2';         // 가장자리 그늘
-          d.p(x, y, c);
-        }
-      }
-      // 물결 모양 가장자리
-      for (let x = 2; x <= 29; x += 1) {
-        if ((x + 1) % 4 < 2) {
-          const ang = Math.atan2(x - cx, 15 - 12);
-          const panel = Math.floor((ang + Math.PI / 2) / (Math.PI / 8));
-          d.p(x, 13, panel % 2 === 0 ? '#c2406f' : '#c9bca4');
-        }
-      }
-      d.r(14, 1, 3, 1, '#eadfcc'); d.p(15, 0, '#8a5a34'); d.p(16, 0, '#8a5a34');  // 꼭지
+      drawParasol(d, PARASOL_PINK);
     },
   },
   lounger: {
-    // 나무 선베드 (등받이를 비스듬히 세웠어요) + 청록 줄무늬 쿠션 · 노란 베개 · 개어 둔 분홍 수건
-    name: '선베드', layer: 'floor', w: 32, h: 16, flip: true,
+    // 비치 체어 (하우징 가구 "비치 체어" 참고: 모래가 닿지 않게 높인 줄무늬 선베드) — 나무 틀, 등받이를 비스듬히 세웠어요 + 청록 줄무늬 쿠션 · 노란 베개 · 개어 둔 분홍 수건
+    name: '비치 체어', layer: 'floor', w: 32, h: 16, flip: true,
     draw(d) {
       sandShadow(d, 18, 15, 14, 0, 0.26);
       d.r(10, 11, 2, 4, '#8a5a34'); d.r(27, 11, 2, 4, '#8a5a34');   // 다리
@@ -394,8 +419,8 @@ const ROOM_ITEMS = {
     },
   },
   bonfire: {
-    // 돌로 두른 모닥불: 통나무 두 개 위로 불꽃이 일렁이고 불티가 올라가요
-    name: '모닥불', layer: 'floor', w: 20, h: 22, flip: false,
+    // 캠프파이어 (아웃도어 가구 "캠프파이어" 참고): 돌로 두른 모닥불 — 통나무 두 개 위로 불꽃이 일렁이고 불티가 올라가요
+    name: '캠프파이어', layer: 'floor', w: 20, h: 22, flip: false,
     draw(d) {
       sandShadow(d, 10, 20, 9, 1, 0.22);
       fillOval(10, 18, 8, 2.2, (x, y) => d.p(x, y, '#4a3a2e'));    // 재
@@ -521,8 +546,8 @@ const ROOM_ITEMS = {
     },
   },
   palmSmall: {
-    // 어린 야자수 (빗살처럼 늘어진 잎이 바람에 살랑, 코코넛 세 알)
-    name: '야자수', layer: 'floor', w: 30, h: 44, flip: true,
+    // 섬 야자수 (아웃도어 가구 "섬 야자수" 참고): 어린 야자수 (빗살처럼 늘어진 잎이 바람에 살랑, 코코넛 세 알)
+    name: '섬 야자수', layer: 'floor', w: 30, h: 44, flip: true,
     draw(d, t) {
       sandShadow(d, 14, 42, 8, 0, 0.24);
       d.r(9, 41, 8, 2, '#d6b67c');
@@ -600,6 +625,626 @@ const ROOM_ITEMS = {
         'cc.',
       ], { c: '#eadfcc', w: '#c9bca4' }, 14, 3);
       d.r(1, 6, 6, 1, 'rgba(110,78,36,0.18)'); d.r(8, 6, 5, 1, 'rgba(110,78,36,0.18)');
+    },
+  },
+  /* ===== 여기부터: 파이널판타지14 하우징 가구 · 홍련제(문파이어 페어) 보상을 참고한 소품 =====
+     (이름만 참고했어요. 모양은 FF14 분위기에 맞춰 새로 그린 팬 그림이에요) */
+  islandParasolTable: {
+    // 섬 파라솔 테이블 (섬 생활 가구): 둥근 나무 탁자 한가운데 청록 · 노랑 줄무늬 파라솔, 탁자 위엔 음료 두 잔
+    name: '섬 파라솔 테이블', layer: 'floor', w: 30, h: 36, flip: true,
+    draw(d) {
+      drawParasol(d, PARASOL_TEAL);
+      fillOval(15.5, 25.5, 11, 2.6, (x, y, nx, ny) => d.p(x, y, ny > 0.35 ? '#8a5a34' : ny < -0.4 ? '#e6b27a' : '#d9a066'));
+      d.r(12, 28, 8, 1, 'rgba(60,40,20,0.25)');
+      d.r(15, 28, 2, 5, '#8a5a34'); d.r(15, 28, 1, 5, '#b47c4a');      // 다리
+      d.r(11, 33, 10, 1, '#6b4423');
+      fillOval(9, 22.5, 2.2, 2, (x, y, nx, ny) => d.p(x, y, ny < -0.4 ? '#fff8ec' : nx > 0.3 ? '#4a2e18' : '#6b4423'));
+      d.p(10, 20, '#ff7aa2'); d.p(10, 19, '#ff7aa2');                  // 빨대
+      d.r(21, 19, 3, 5, '#fff3a8'); d.r(21, 22, 3, 2, '#ffd84a');      // 레모네이드
+      d.p(20, 19, 'rgba(255,255,255,0.8)'); d.p(24, 19, '#ffd84a'); d.p(22, 18, '#5fe0d0');
+    },
+  },
+  islandChair: {
+    // 섬 나무 의자 (섬 생활 가구): 등받이에 가로 살 세 개를 댄 소박한 나무 의자, 분홍 방석
+    name: '섬 나무 의자', layer: 'floor', w: 14, h: 22, flip: true,
+    draw(d) {
+      sandShadow(d, 7, 21, 6, 0, 0.26);
+      d.r(10, 1, 2, 12, '#6b4423');                                   // 오른쪽 기둥 (뒤)
+      d.r(2, 0, 2, 13, '#8a5a34'); d.r(2, 0, 1, 13, '#b47c4a');        // 왼쪽 기둥
+      [2, 5, 8].forEach((y) => { d.r(4, y, 6, 1, '#d9a066'); d.r(4, y + 1, 6, 1, '#b47c4a'); });  // 가로 살
+      d.r(1, 12, 12, 2, '#d9a066'); d.r(1, 14, 12, 1, '#8a5a34');      // 앉는 판
+      d.r(2, 11, 10, 1, '#ffb3c7'); d.r(2, 12, 10, 1, '#ff7aa2');      // 방석
+      d.r(1, 15, 2, 6, '#8a5a34'); d.r(11, 15, 2, 6, '#6b4423');       // 다리
+      d.r(1, 15, 1, 6, '#b47c4a');
+    },
+  },
+  campingTent: {
+    // 캠핑 텐트 (아웃도어 가구): 모래사장에 친 청록 삼각 천막, 입구 천을 걷어 올렸어요 + 줄과 말뚝
+    name: '캠핑 텐트', layer: 'floor', w: 36, h: 26, flip: true,
+    draw(d) {
+      sandShadow(d, 19, 25, 17, 0, 0.24);
+      for (let y = 1; y <= 24; y += 1) {                              // 옆면 (그늘)
+        const front = 13 + Math.round(Math.max(0, (y - 2) / 22) * 12);
+        const back = 22 + Math.round(((y - 1) / 23) * 12);
+        for (let x = front; x <= back; x += 1) d.p(x, y, x === back ? '#137a74' : '#24b3a8');
+      }
+      for (let y = 2; y <= 24; y += 1) {                              // 앞면
+        const hw = Math.round(((y - 2) / 22) * 12);
+        for (let x = 13 - hw; x <= 13 + hw; x += 1) d.p(x, y, x === 13 - hw ? '#b8fff6' : '#5fe0d0');
+      }
+      for (let y = 9; y <= 24; y += 1) {                              // 입구 (안은 어두워요)
+        const hw = Math.round(((y - 9) / 15) * 5);
+        d.r(13 - hw, y, hw * 2 + 1, 1, '#1f3f3c');
+        d.p(13 - hw - 1, y, '#e6fffb');                               // 걷어 올린 입구 천
+      }
+      d.r(10, 21, 7, 3, '#ffd84a'); d.r(10, 21, 7, 1, '#fff3a8');      // 안에 깔아 둔 담요
+      d.p(13, 1, '#8a5a34'); d.p(13, 0, '#8a5a34'); d.p(22, 0, '#6b4423');  // 기둥 끝
+      for (let i = 0; i <= 10; i += 1) d.p(Math.round(12 - i * 1.15), Math.round(3 + i * 1.9), 'rgba(234,223,204,0.9)');  // 줄
+      d.r(0, 23, 1, 2, '#8a5a34');                                    // 말뚝
+    },
+  },
+  lemonadeStand: {
+    // 레모네이드 가판대 (섬 생활 가구): 노랑 · 하양 줄무늬 차양, "LEMON" 간판, 나무 판매대 위 레모네이드 병 · 잔 · 레몬 바구니
+    name: '레모네이드 가판대', layer: 'floor', w: 32, h: 32, flip: false,
+    draw(d) {
+      sandShadow(d, 16, 31, 15, 0, 0.24);
+      d.r(2, 8, 2, 13, '#b47c4a'); d.r(28, 8, 2, 13, '#8a5a34');       // 기둥
+      d.r(0, 1, 32, 1, '#e8a92a');
+      for (let y = 2; y <= 7; y += 1) {                               // 차양
+        for (let x = 0; x < 32; x += 1) {
+          const yellow = Math.floor(x / 3) % 2 === 0;
+          d.p(x, y, yellow ? (y < 4 ? '#fff3a8' : '#ffd84a') : (y < 4 ? '#ffffff' : '#fff8ec'));
+        }
+      }
+      for (let x = 0; x < 32; x += 1) if (x % 3 !== 2) d.p(x, 8, Math.floor(x / 3) % 2 === 0 ? '#e8a92a' : '#e2d4bc');
+      d.r(4, 9, 24, 7, '#e8a92a'); d.r(4, 9, 24, 1, '#ffd84a'); d.r(4, 15, 24, 1, '#b0761c');  // 간판
+      d.text('LEMON', 5, 11, '#b0761c'); d.text('LEMON', 5, 10, '#ffffff');
+      d.r(1, 20, 30, 2, '#d9a066'); d.r(1, 22, 30, 8, '#b47c4a');      // 판매대
+      for (let x = 4; x < 31; x += 4) d.r(x, 22, 1, 8, '#8a5a34');
+      d.r(1, 30, 30, 1, '#6b4423');
+      for (let y = 16; y <= 19; y += 1) d.r(6, y, 4, 1, y < 17 ? 'rgba(255,255,255,0.7)' : '#fff3a8');  // 병
+      d.p(10, 17, 'rgba(255,255,255,0.7)'); d.p(10, 18, 'rgba(255,255,255,0.7)');
+      d.r(12, 18, 2, 2, '#ffd84a'); d.r(15, 18, 2, 2, '#ffd84a');      // 잔
+      d.r(20, 18, 8, 2, '#b08a3e'); d.r(20, 18, 8, 1, '#d9b15c');      // 바구니
+      [[21, 16], [24, 16], [26, 17], [22, 17]].forEach(([x, y]) => { d.r(x, y, 2, 2, '#ffd84a'); d.p(x, y, '#fff3a8'); });  // 레몬
+    },
+  },
+  shavedIce: {
+    // 에버콜드 빙수 (홍련제 보상): 나무 쟁반 위 유리 그릇 두 개 — 하얀 얼음 산에 분홍 · 초록 시럽
+    name: '에버콜드 빙수', layer: 'floor', w: 16, h: 11, flip: true,
+    draw(d) {
+      sandShadow(d, 8, 10, 7, 0, 0.24);
+      d.r(0, 8, 16, 2, '#b47c4a'); d.r(0, 8, 16, 1, '#d9a066');        // 쟁반
+      const bowl = (x0, syrup, syrupD) => {
+        fillOval(x0 + 3, 4.5, 3, 3.5, (x, y, nx, ny) => {
+          if (y > 5) return;
+          d.p(x, y, ny < -0.35 ? '#ffffff' : nx > 0.2 ? syrupD : syrup);
+        });
+        d.r(x0, 6, 7, 1, 'rgba(200,235,255,0.9)'); d.r(x0 + 1, 7, 5, 1, 'rgba(160,210,240,0.9)');  // 유리 그릇
+      };
+      bowl(1, '#ff9ec4', '#ff7aa2');
+      bowl(8, '#8be07a', '#4cc05a');
+      d.r(13, 0, 1, 3, '#ffd84a');                                    // 숟가락
+    },
+  },
+  orangeCrate: {
+    // 라노시아 오렌지 상자: 나무 상자에 소복이 담긴 주황 오렌지 (잎 달린 것도 몇 개)
+    name: '라노시아 오렌지 상자', layer: 'floor', w: 18, h: 14, flip: true,
+    draw(d) {
+      sandShadow(d, 9, 13, 8, 0, 0.26);
+      d.r(1, 6, 16, 7, '#b47c4a');
+      d.r(1, 6, 16, 1, '#d9a066'); d.r(1, 9, 16, 1, '#8a5a34'); d.r(1, 12, 16, 1, '#6b4423');
+      d.r(1, 6, 1, 7, '#8a5a34'); d.r(16, 6, 1, 7, '#6b4423');
+      d.r(6, 10, 6, 2, '#fff8ec'); d.r(8, 10, 2, 2, '#ff9a3c');         // 상표
+      [[3, 4], [6, 3], [9, 4], [12, 3], [15, 4], [4.5, 1.5], [8, 1], [11.5, 1.5]].forEach(([cx, cy]) => {
+        fillOval(cx, cy + 1.5, 1.6, 1.6, (x, y, nx, ny) => d.p(x, y, nx + ny < -0.6 ? '#ffc07a' : nx + ny > 0.8 ? '#d9661c' : '#ff9a3c'));
+      });
+      d.p(8, 0, '#3fae4f'); d.p(9, 0, '#4cc05a'); d.p(12, 1, '#3fae4f');
+    },
+  },
+  waterBombStand: {
+    // 물풍선 가판대 (홍련제 보상): 물을 채운 나무 통에 봄 얼굴 물풍선이 둥둥 (주황 · 분홍 · 청록 · 노랑 · 하늘)
+    name: '물풍선 가판대', layer: 'floor', w: 28, h: 18, flip: true,
+    draw(d, t) {
+      sandShadow(d, 14, 17, 13, 0, 0.24);
+      fillOval(14, 6.5, 12.5, 1.8, (x, y) => d.p(x, y, (x + Math.floor(t * 2)) % 7 === 0 ? '#cdf6ff' : '#7cc8f0'));  // 물
+      const cols = [['#ff9a3c', '#ffc07a'], ['#ff9ec4', '#ffd6e4'], ['#5fe0d0', '#b8fff6'], ['#ffd84a', '#fff3a8'], ['#7cc8f0', '#cdeeff']];
+      [[5, 4], [10, 3], [15, 4], [20, 3], [24, 4]].forEach(([bx, by], i) => {
+        const bob = Math.round(Math.sin(t * 2 + i * 1.7) * 0.6);
+        const [c, cl] = cols[i];
+        fillOval(bx, by + bob, 2.4, 2.2, (x, y, nx, ny) => d.p(x, y, nx + ny < -0.7 ? cl : c));
+        d.p(bx - 1, by + bob, '#3d2a1a'); d.p(bx + 1, by + bob, '#3d2a1a');  // 눈
+        d.p(bx, by + bob - 3, '#3d2a1a');                               // 묶은 꼭지
+      });
+      d.r(0, 7, 28, 1, '#d9a066');                                    // 통 가장자리
+      d.r(1, 8, 26, 8, '#b47c4a');
+      for (let x = 1; x < 27; x += 3) d.r(x, 8, 1, 8, '#8a5a34');
+      d.r(1, 10, 26, 1, '#7d8792'); d.r(1, 14, 26, 1, '#7d8792');       // 쇠테
+    },
+  },
+  bbqSpit: {
+    // 바비큐 꼬치구이 (아웃도어 가구): Y자 나무 받침 사이 꼬챙이에 고기를 꿰어 장작불 위에서 빙글빙글
+    name: '바비큐 꼬치구이', layer: 'floor', w: 26, h: 20, flip: true,
+    draw(d, t) {
+      sandShadow(d, 13, 19, 12, 0, 0.22);
+      fillOval(13, 17, 7, 1.8, (x, y) => d.p(x, y, '#4a3a2e'));
+      for (let i = 0; i < 9; i += 1) {
+        d.r(8 + i, 17 - Math.round(i * 0.35), 2, 1, '#6b4423');
+        d.r(17 - i, 17 - Math.round(i * 0.35), 2, 1, '#8a5a34');
+      }
+      [[2, '#b47c4a'], [23, '#8a5a34']].forEach(([x, c]) => {
+        d.r(x, 6, 1, 13, c); d.p(x - 1, 5, c); d.p(x + 1, 5, c); d.p(x - 1, 4, c); d.p(x + 1, 4, c);
+      });
+      d.r(1, 6, 25, 1, '#9aa3ad');                                    // 꼬챙이
+      const turn = Math.floor(t * 2) % 2;
+      fillOval(13, 6.5, 6, 2.6, (x, y, nx, ny) => d.p(x, y, ny < -0.3 ? (turn ? '#c98a4a' : '#d99a5a') : ny > 0.4 ? '#7a4a24' : '#a8683a'));
+      for (let x = 9; x <= 17; x += 3) d.p(x + turn, 6, '#5a3418');   // 구운 자국
+      d.p(25, 6 + turn, '#9aa3ad');                                   // 손잡이
+    },
+    glow(d, t, it, env) {
+      if (roomDark(env)) glowHalo(d, 13, 12, 10, '255,170,90', 0.28);
+      drawFlame(d, t, 11, 15, 5, it?.x || 0);
+      drawFlame(d, t, 15, 15, 6, 1 + (it?.x || 0));
+    },
+  },
+  summerBonfire: {
+    // 홍련제 큰 화톳불 (홍련제 보상 "여름 화톳불" 참고): 통나무를 우물 정(井) 자로 높이 쌓은 축제 불
+    name: '홍련제 큰 화톳불', layer: 'floor', w: 24, h: 34, flip: false,
+    draw(d) {
+      sandShadow(d, 12, 33, 11, 0, 0.24);
+      for (let k = 0; k < 6; k += 1) {
+        const y = 30 - k * 3;
+        const inset = k;
+        d.r(2 + inset, y, 20 - inset * 2, 2, k % 2 ? '#8a5a34' : '#a06a3c');
+        d.r(2 + inset, y, 20 - inset * 2, 1, k % 2 ? '#b47c4a' : '#c08450');
+        d.p(1 + inset, y, '#e6c08a'); d.p(1 + inset, y + 1, '#d9a066');      // 통나무 끝 (단면)
+        d.p(22 - inset, y, '#e6c08a'); d.p(22 - inset, y + 1, '#d9a066');
+        if (k < 5) {
+          d.r(3 + inset, y - 1, 2, 1, '#6b4423'); d.r(19 - inset, y - 1, 2, 1, '#6b4423');
+          d.r(5 + inset, y - 1, 14 - inset * 2, 1, '#3d2a1a');               // 틈 (안쪽)
+        }
+      }
+    },
+    glow(d, t, it, env) {
+      const s = it?.x || 0;
+      if (roomDark(env)) glowHalo(d, 12, 12, 16, '255,170,90', 0.3);
+      for (let k = 0; k < 5; k += 1) {
+        const y = 29 - k * 3;
+        for (let x = 6 + k; x < 18 - k; x += 1) if (roomHash(x + Math.floor(t * 6), y) < 0.5) d.p(x, y, k > 2 ? '#ffd84a' : '#ff9a3c');
+      }
+      drawFlame(d, t, 12, 14, 13, s);
+      drawFlame(d, t, 8, 14, 8, s + 1);
+      drawFlame(d, t, 16, 14, 9, s + 2);
+      for (let k = 0; k < 3; k += 1) {
+        const ph = (t * 0.8 + k / 3) % 1;
+        d.p(12 + Math.round(Math.sin(t * 3 + k * 2) * 3), 2 - Math.round(ph * 3), `rgba(255,214,120,${(1 - ph).toFixed(2)})`);
+      }
+    },
+  },
+  moonfireLantern: {
+    // 홍련제 등롱 (홍련제 보상): 나무 기둥 팔에 매단 둥근 종이 등롱 두 개 (주황 · 노랑), 바람에 살랑
+    name: '홍련제 등롱', layer: 'floor', w: 18, h: 34, flip: true,
+    draw(d, t) {
+      sandShadow(d, 4, 33, 3, 0, 0.26);
+      d.r(3, 2, 2, 31, '#8a5a34'); d.r(3, 2, 1, 31, '#b47c4a');
+      d.r(3, 3, 15, 1, '#6b4423');
+      d.r(2, 32, 4, 1, '#d6b67c');
+      drawPaperLanterns(d, t, false);
+    },
+    glow(d, t, it, env) {
+      if (!roomDark(env)) return;
+      glowHalo(d, 8, 10, 7, '255,180,100', 0.32);
+      glowHalo(d, 15, 13, 7, '255,220,120', 0.32);
+      drawPaperLanterns(d, t, true);
+    },
+  },
+  toroLantern: {
+    // 석등 (토로 등롱, 동방풍 가구): 받침 · 기둥 · 네모 창이 난 불칸 · 지붕돌 · 꼭지를 쌓은 돌 등롱
+    name: '석등', layer: 'floor', w: 14, h: 26, flip: false,
+    draw(d) {
+      sandShadow(d, 7, 25, 6, 0, 0.26);
+      d.r(2, 22, 10, 3, '#9aa3ad'); d.r(2, 22, 10, 1, '#b9c1c9'); d.r(11, 22, 1, 3, '#7d8792');
+      d.r(5, 15, 4, 7, '#9aa3ad'); d.r(5, 15, 1, 7, '#b9c1c9'); d.r(8, 15, 1, 7, '#7d8792');
+      d.r(3, 13, 8, 2, '#9aa3ad'); d.r(3, 13, 8, 1, '#b9c1c9');
+      d.r(3, 8, 8, 5, '#8a939d'); d.r(5, 9, 4, 3, '#3d4552');
+      d.r(1, 6, 12, 2, '#9aa3ad'); d.r(0, 7, 14, 1, '#7d8792'); d.r(3, 5, 8, 1, '#b9c1c9'); d.r(5, 4, 4, 1, '#9aa3ad');
+      d.r(6, 2, 2, 2, '#9aa3ad'); d.p(6, 2, '#b9c1c9');
+      d.p(2, 22, '#6fae5a'); d.p(3, 22, '#4c8a46'); d.p(12, 7, '#4c8a46');   // 이끼
+    },
+    glow(d, t, it, env) {
+      if (!roomDark(env)) return;
+      glowHalo(d, 7, 10, 7, '255,210,130', 0.3);
+      d.r(5, 9, 4, 3, Math.sin(t * 3) > -0.7 ? '#ffd27a' : '#ffc060');
+      d.r(6, 10, 2, 1, '#fff3c8');
+    },
+  },
+  seastoneBrazier: {
+    // 해석 화로 (아웃도어 가구): 바닷빛 돌을 깎은 받침과 넓은 돌 그릇 (기둥에 파도 무늬), 그릇 위로 불꽃
+    name: '해석 화로', layer: 'floor', w: 14, h: 26, flip: false,
+    draw(d) {
+      sandShadow(d, 7, 25, 6, 0, 0.26);
+      d.r(3, 22, 8, 3, '#5f8f96'); d.r(3, 22, 8, 1, '#8fc0c4');
+      d.r(5, 14, 4, 8, '#6fa3a8'); d.r(5, 14, 1, 8, '#9fd0d2'); d.r(8, 14, 1, 8, '#4f7d84');
+      d.p(6, 16, '#b8f0ee'); d.p(7, 17, '#b8f0ee'); d.p(6, 18, '#b8f0ee'); d.p(7, 19, '#b8f0ee');  // 파도 무늬
+      for (let y = 10; y <= 13; y += 1) {
+        const hw = 6 - Math.max(0, y - 11) * 2;
+        d.r(7 - hw, y, hw * 2, 1, y === 13 ? '#4f7d84' : '#6fa3a8');
+        d.p(7 - hw, y, '#9fd0d2');
+      }
+      d.r(1, 9, 12, 1, '#b8f0ee');
+      d.r(2, 10, 10, 1, '#3d4552');                                    // 숯
+    },
+    glow(d, t, it, env) {
+      if (roomDark(env)) glowHalo(d, 7, 5, 9, '255,180,100', 0.3);
+      drawFlame(d, t, 7, 9, 8, it?.x || 0);
+    },
+  },
+  windChime: {
+    // 풍경 거치대 (홍련제 보상): 나무 틀에 매단 유리 풍경 세 개, 아래 종이 띠가 바람에 나풀나풀
+    name: '풍경 거치대', layer: 'floor', w: 22, h: 30, flip: true,
+    draw(d, t) {
+      sandShadow(d, 11, 29, 10, 0, 0.24);
+      d.r(1, 2, 2, 27, '#8a5a34'); d.r(19, 2, 2, 27, '#6b4423');
+      d.r(0, 2, 22, 2, '#b47c4a'); d.r(0, 2, 22, 1, '#d9a066');
+      d.r(0, 27, 4, 2, '#6b4423'); d.r(18, 27, 4, 2, '#6b4423');
+      [[6, '#bfefff', '#ff7aa2'], [11, '#f4fbff', '#5fe0d0'], [16, '#d6e8ff', '#ffd84a']].forEach(([bx, glass, strip], i) => {
+        const sw = Math.round(Math.sin(t * 2.4 + i * 1.9));
+        d.r(bx, 4, 1, 3, 'rgba(60,40,30,0.8)');                       // 끈
+        d.r(bx - 1, 7, 3, 1, glass); d.r(bx - 2, 8, 5, 2, glass);       // 유리 종
+        d.p(bx - 1, 8, '#ffffff'); d.p(bx + 1, 8, strip);               // 반짝 · 그림
+        d.r(bx - 2, 9, 5, 1, 'rgba(120,170,210,0.9)');
+        d.r(bx, 10, 1, 2, '#3d2a1a');                                   // 추 줄
+        d.r(bx + sw, 12, 2, 6, strip); d.p(bx + sw, 12, '#ffffff');      // 종이 띠
+      });
+    },
+  },
+  ornamentalBamboo: {
+    // 장식 대나무 (홍련제 보상): 마디 진 초록 대나무 가지에 알록달록한 종이 소원 띠를 매달았어요
+    name: '장식 대나무', layer: 'floor', w: 18, h: 40, flip: true,
+    draw(d, t) {
+      sandShadow(d, 8, 39, 4, 0, 0.26);
+      for (let y = 3; y <= 38; y += 1) {
+        const node = y % 7 === 0;
+        d.r(7, y, 3, 1, node ? '#2f7a3a' : '#4cc05a');
+        if (!node) { d.p(7, y, '#8be07a'); d.p(9, y, '#3fae4f'); }
+      }
+      // 가지와 잎
+      [[7, 8, -1], [9, 15, 1], [7, 22, -1], [9, 29, 1], [8, 3, 1], [8, 3, -1]].forEach(([x0, y0, dir]) => {
+        for (let i = 1; i <= 5; i += 1) d.p(x0 + dir * i, y0 - Math.round(i * 0.5), '#3fae4f');
+        const tx = x0 + dir * 6;
+        const ty = y0 - 3;
+        d.r(Math.min(tx, tx + dir * 2), ty, 3, 1, '#4cc05a'); d.p(tx + dir * 3, ty + 1, '#2f9a45'); d.p(tx, ty - 1, '#8be07a');
+      });
+      // 종이 소원 띠
+      [[3, 9, '#ff9ec4'], [13, 16, '#ffd84a'], [2, 23, '#7cc8f0'], [14, 30, '#c9a2ff'], [12, 5, '#5fe0d0'], [4, 2, '#ffffff']].forEach(([x, y, c], i) => {
+        const sw = Math.round(Math.sin(t * 2 + i * 1.3) * 0.7);
+        d.r(x + sw, y, 2, 5, c); d.p(x + sw, y, '#ffffff');
+        d.p(x + 1, y - 1, 'rgba(60,40,30,0.6)');
+      });
+    },
+  },
+  woodenBucket: {
+    // 나무 물통 (홍련제 보상): 쇠테 두른 나무 통에 맑은 물, 긴 자루 국자를 걸쳐 두었어요
+    name: '나무 물통', layer: 'floor', w: 14, h: 14, flip: true,
+    draw(d) {
+      sandShadow(d, 7, 13, 6, 0, 0.26);
+      for (let y = 5; y <= 12; y += 1) {
+        for (let x = 1; x <= 12; x += 1) d.p(x, y, x <= 2 ? '#d9a066' : x >= 11 ? '#8a5a34' : x % 3 === 0 ? '#9a6a3c' : '#b47c4a');
+      }
+      d.r(1, 6, 12, 1, '#7d8792'); d.r(1, 11, 12, 1, '#7d8792');       // 쇠테
+      d.r(1, 4, 12, 1, '#d9a066'); d.r(2, 5, 10, 1, '#7cc8f0'); d.p(4, 5, '#cdeeff');  // 가장자리 · 물
+      for (let i = 0; i < 5; i += 1) d.p(8 + i, 4 - i, '#d9a066');     // 국자 자루
+      d.r(6, 4, 3, 1, '#b47c4a');
+    },
+  },
+  portablePool: {
+    // 간이 수영장 (홍련제 보상): 하양 · 하늘색 고리를 겹친 동그란 공기 수영장에 찰랑이는 물, 노란 오리 장난감
+    name: '간이 수영장', layer: 'floor', w: 32, h: 14, flip: false,
+    draw(d, t) {
+      sandShadow(d, 16, 13, 15, 0, 0.22);
+      for (let y = 6; y <= 12; y += 1) {
+        const hw = Math.round(15.5 * Math.sqrt(Math.max(0, 1 - ((y - 5) / 8) ** 2)));
+        const c = y <= 7 ? '#ffffff' : y <= 9 ? '#7cc8f0' : y === 10 ? '#ffffff' : '#5aa8e0';
+        d.r(16 - hw, y, hw * 2, 1, c);
+      }
+      fillOval(15.5, 5, 15.5, 4, (x, y, nx, ny) => {
+        const r = nx * nx + ny * ny;
+        if (r > 0.5) d.p(x, y, ny < 0 ? '#ffffff' : '#eaf6ff');
+        else d.p(x, y, (x * 2 + y + Math.floor(t * 3)) % 9 === 0 ? '#cdf6ff' : '#5fd0e8');
+      });
+      const bob = Math.round(Math.sin(t * 1.8) * 0.6);
+      d.r(19, 3 + bob, 3, 2, '#ffd84a'); d.r(21, 2 + bob, 2, 2, '#ffd84a'); d.p(23, 3 + bob, '#ff9a3c'); d.p(22, 2 + bob, '#3d2a1a');  // 오리 장난감
+    },
+  },
+  moonfireTower: {
+    // 홍련제 나무 망루 (홍련제 행사장의 나무 탑 참고): 통나무를 엮어 세운 망루, 난간 두른 발판 · 줄무늬 깃발 · 매달린 등롱
+    name: '홍련제 나무 망루', layer: 'floor', w: 26, h: 52, flip: true,
+    draw(d, t) {
+      sandShadow(d, 13, 51, 12, 0, 0.24);
+      d.r(6, 16, 2, 34, '#6b4423'); d.r(18, 16, 2, 34, '#6b4423');   // 뒷기둥
+      [[20, 33], [33, 46]].forEach(([a, b]) => {                      // X자 버팀목
+        for (let i = 0; i <= 16; i += 1) {
+          d.p(5 + i, a + Math.round(((b - a) * i) / 16), '#8a5a34');
+          d.p(21 - i, a + Math.round(((b - a) * i) / 16), '#8a5a34');
+        }
+      });
+      [[2, 0], [21, 1]].forEach(([x, k]) => {                         // 앞기둥
+        d.r(x, 14, 3, 37, '#b47c4a'); d.r(x, 14, 1, 37, '#d9a066'); d.r(x + 2, 14, 1, 37, '#8a5a34');
+        for (let y = 18 + k * 2; y < 50; y += 6) d.p(x + 1, y, '#8a5a34');
+      });
+      d.r(10, 17, 1, 34, '#d9a066'); d.r(15, 17, 1, 34, '#d9a066');    // 사다리
+      for (let y = 19; y < 50; y += 3) d.r(10, y, 6, 1, '#b47c4a');
+      d.r(0, 14, 26, 3, '#8a5a34'); d.r(0, 14, 26, 1, '#b47c4a');      // 발판
+      [1, 8, 17, 24].forEach((x) => d.r(x, 8, 1, 6, '#b47c4a'));       // 난간
+      d.r(1, 8, 24, 1, '#d9a066'); d.r(1, 11, 24, 1, '#d9a066');
+      d.r(12, 0, 2, 14, '#8a5a34');                                    // 깃대
+      for (let x = 14; x <= 21; x += 1) {                              // 깃발 (주황 · 노랑 줄무늬)
+        const wy = Math.round(Math.sin(t * 4 - x * 0.7) * 0.6);
+        for (let y = 1; y <= 5; y += 1) d.p(x, y + wy, y % 2 ? '#ff9a3c' : '#ffd84a');
+      }
+      drawTowerLanterns(d, false);
+    },
+    glow(d, t, it, env) {
+      if (!roomDark(env)) return;
+      glowHalo(d, 5, 19, 5, '255,180,100', 0.35);
+      glowHalo(d, 20, 19, 5, '255,180,100', 0.35);
+      drawTowerLanterns(d, true);
+    },
+  },
+  dhow: {
+    // 사베네어 다우선 (아웃도어 가구): 모래에 올려 둔 나무 돛배 — 비스듬한 크림색 삼각돛, 뱃전엔 청록 · 금색 무늬
+    name: '사베네어 다우선', layer: 'floor', w: 40, h: 36, flip: true,
+    draw(d, t) {
+      sandShadow(d, 20, 35, 18, 0, 0.24);
+      d.r(10, 33, 3, 2, '#6b4423'); d.r(27, 33, 3, 2, '#6b4423');      // 받침목
+      d.r(20, 4, 1, 23, '#8a5a34');                                    // 돛대
+      // 삼각돛 (A 뱃머리 쪽 아래 · B 고물 쪽 꼭대기 · C 돛대 뒤 아래) — 활대가 뱃머리에서 고물 쪽으로 비스듬히 올라가요
+      const A = [34, 22]; const B = [6, 3]; const C = [13, 24];
+      const side = (p, q, x, y) => (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]);
+      for (let y = 2; y <= 24; y += 1) {
+        for (let x = 6; x <= 35; x += 1) {
+          const s1 = side(A, B, x, y); const s2 = side(B, C, x, y); const s3 = side(C, A, x, y);
+          if ((s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0)) {
+            const band = Math.abs(s1) < 60 && Math.abs(s1) > 30;
+            d.p(x, y, band ? '#24b3a8' : (x + y) % 11 === 0 ? '#eadfc0' : '#fff3d6');
+          }
+        }
+      }
+      for (let i = 0; i <= 29; i += 1) d.p(Math.round(35 - i * 0.97), Math.round(23 - i * 0.68), '#8a5a34');  // 활대
+      const fl = Math.floor(t * 4) % 2;
+      d.r(3, 2, 3, 1, '#5fe0d0'); d.p(2, 2 + fl, '#5fe0d0');            // 깃발
+      for (let y = 26; y <= 33; y += 1) {                              // 뱃몸
+        const x0 = 3 + Math.round((y - 26) * 0.7);
+        const x1 = 37 - Math.round((y - 26) * 1.3);
+        const c = y === 26 ? '#d9a066' : y === 28 ? '#24b3a8' : y === 33 ? '#6b4423' : y % 2 ? '#a06a3c' : '#8a5a34';
+        d.r(x0, y, x1 - x0 + 1, 1, c);
+      }
+      for (let x = 5; x < 34; x += 3) d.p(x, 28, '#e8a92a');            // 금색 점 무늬
+      d.r(36, 22, 2, 5, '#a06a3c'); d.p(38, 21, '#a06a3c'); d.p(38, 20, '#e8a92a');  // 뱃머리
+      d.r(1, 24, 3, 3, '#a06a3c'); d.r(1, 24, 3, 1, '#d9a066');          // 고물
+    },
+  },
+  anchor: {
+    // 림사 로민사 닻: 모래에 반쯤 박힌 커다란 쇠 닻 — 나무 가로대, 굵은 밧줄을 감았어요
+    name: '림사 로민사 닻', layer: 'floor', w: 22, h: 30, flip: true,
+    draw(d) {
+      sandShadow(d, 11, 29, 9, 0, 0.24);
+      fillOval(10.5, 3, 2.6, 2.6, (x, y, nx, ny) => { if (nx * nx + ny * ny > 0.3) d.p(x, y, ny < 0 ? '#9aa3ad' : '#5c6570'); });  // 고리
+      d.r(10, 5, 2, 21, '#5c6570'); d.r(10, 5, 1, 21, '#9aa3ad');        // 자루
+      d.r(3, 7, 16, 2, '#8a5a34'); d.r(3, 7, 16, 1, '#b47c4a');          // 가로대 (나무)
+      d.r(5, 7, 1, 2, '#3d4552'); d.r(16, 7, 1, 2, '#3d4552');
+      for (let x = 3; x <= 18; x += 1) {                               // 팔 (아래로 둥글게)
+        const y = 25 - Math.round(6 * ((x - 10.5) / 7.5) ** 2);
+        d.r(x, y, 1, 2, x < 10 ? '#7d8792' : '#5c6570');
+      }
+      roomArt(d, ['#..', '##.', '###'], { '#': '#5c6570' }, 1, 17);      // 갈고리 끝
+      roomArt(d, ['..#', '.##', '###'], { '#': '#5c6570' }, 18, 17);
+      d.p(14, 21, '#a8683a'); d.p(7, 22, '#a8683a');                    // 녹
+      for (let y = 12; y <= 17; y += 1) { d.p(9, y, '#d9b15c'); d.r(10, y, 2, 1, y % 2 ? '#d9b15c' : '#b08a3e'); d.p(12, y, '#b08a3e'); }  // 밧줄
+      [[13, 18], [14, 20], [14, 22], [15, 24]].forEach(([x, y]) => d.p(x, y, '#d9b15c'));
+      d.r(4, 26, 14, 2, '#d6b67c'); d.r(6, 25, 10, 1, '#e8cf9a');         // 모래
+    },
+  },
+  barrels: {
+    // 림사 로민사 술통과 나무 상자: 항구에 쌓인 쇠테 술통 두 개와 밧줄 감은 나무 상자
+    name: '술통과 나무 상자', layer: 'floor', w: 28, h: 20, flip: true,
+    draw(d) {
+      sandShadow(d, 14, 19, 13, 0, 0.24);
+      d.r(0, 6, 12, 3, '#d9a066'); d.r(0, 9, 12, 10, '#b47c4a');        // 나무 상자
+      for (let y = 11; y < 19; y += 3) d.r(0, y, 12, 1, '#8a5a34');
+      for (let i = 0; i < 10; i += 1) { d.p(1 + i, 9 + i, '#8a5a34'); }
+      d.r(0, 9, 12, 1, '#8a5a34'); d.r(11, 6, 1, 13, '#6b4423');
+      d.r(2, 6, 6, 2, '#d9b15c'); d.r(3, 6, 4, 1, '#b08a3e');            // 밧줄 뭉치
+      for (let y = 3; y <= 19; y += 1) {                               // 서 있는 술통
+        const bulge = Math.round(1.5 * Math.sin((Math.PI * (y - 3)) / 16));
+        const x0 = 13 - bulge;
+        const w = 9 + bulge * 2;
+        d.r(x0, y, w, 1, '#b47c4a');
+        d.p(x0, y, '#d9a066'); d.p(x0 + w - 1, y, '#8a5a34');
+        for (let x = x0 + 3; x < x0 + w - 1; x += 3) d.p(x, y, '#9a6a3c');
+        if (y === 5 || y === 11 || y === 17) d.r(x0, y, w, 1, '#5c6570');
+      }
+      fillOval(17, 3.5, 4.5, 1.3, (x, y) => d.p(x, y, '#d9a066'));      // 술통 뚜껑
+      fillOval(23, 15.5, 4, 4, (x, y, nx, ny) => {                      // 누운 술통 (동그란 밑면)
+        const r = nx * nx + ny * ny;
+        d.p(x, y, r > 0.7 ? '#5c6570' : r > 0.35 ? '#b47c4a' : r > 0.12 ? '#9a6a3c' : '#d9a066');
+      });
+    },
+  },
+  roselleHedge: {
+    // 알로알로 로젤 울타리 (알로알로 섬 가구): 네모나게 다듬은 초록 산울타리에 분홍 로젤 꽃이 점점이
+    name: '알로알로 로젤 울타리', layer: 'floor', w: 34, h: 16, flip: true,
+    draw(d) {
+      sandShadow(d, 17, 15, 16, 0, 0.24);
+      for (let y = 1; y <= 14; y += 1) {
+        for (let x = 1; x <= 32; x += 1) {
+          const top = y <= 4;
+          const n = roomHash(x * 3, y * 5);
+          let c = top ? (n < 0.3 ? '#8be07a' : '#5fcf5f') : (n < 0.25 ? '#3fae4f' : n > 0.85 ? '#237a3a' : '#2f9a45');
+          if (y === 1 && (x === 1 || x === 32)) continue;
+          if (x === 32 && !top) c = '#237a3a';
+          d.p(x, y, c);
+        }
+      }
+      [[4, 3], [10, 7], [16, 2], [22, 9], [27, 4], [7, 11], [19, 12], [30, 10], [13, 5]].forEach(([x, y]) => {
+        d.p(x, y - 1, '#ff9ec4'); d.p(x - 1, y, '#ff7aa2'); d.p(x + 1, y, '#ff7aa2'); d.p(x, y + 1, '#ff7aa2');
+        d.p(x, y, '#c2406f');
+      });
+    },
+  },
+  blueCoral: {
+    // 푸른 산호 군락 (아웃도어 가구): 바위 위로 가지를 뻗은 푸른 산호 (끝은 하늘빛), 분홍 산호 한 가지
+    name: '푸른 산호 군락', layer: 'floor', w: 22, h: 22, flip: true,
+    draw(d) {
+      sandShadow(d, 11, 21, 10, 0, 0.24);
+      const line = (pts, thick, pink) => {
+        for (let k = 0; k < pts.length - 1; k += 1) {
+          const [ax, ay] = pts[k]; const [bx, by] = pts[k + 1];
+          const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+          for (let i = 0; i <= n; i += 1) {
+            const x = Math.round(ax + ((bx - ax) * i) / n);
+            const y = Math.round(ay + ((by - ay) * i) / n);
+            const c = pink ? (y < 14 ? '#ffc0d4' : '#ff9ec4') : y < 6 ? '#cdeeff' : y < 11 ? '#7cc8f0' : '#3a8fd0';
+            d.p(x, y, c);
+            if (thick) d.p(x + 1, y, pink ? '#ff7aa2' : '#2a6fb0');
+          }
+        }
+      };
+      line([[6, 17], [5, 11], [3, 6]], true); line([[5, 11], [8, 7], [8, 3]], false);
+      line([[11, 17], [11, 9], [13, 4], [13, 1]], true); line([[11, 9], [9, 5]], false); line([[13, 4], [15, 2]], false);
+      line([[16, 17], [17, 11], [19, 6]], true); line([[17, 11], [15, 7]], false);
+      line([[19, 17], [20, 14], [19, 12]], false, true);
+      fillOval(11, 18.5, 10, 2.8, (x, y, nx, ny) => d.p(x, y, ny < -0.3 ? '#c9c1b2' : ny > 0.4 ? '#8f8678' : '#b9b0a0'));  // 바위
+      d.p(4, 18, '#ffd84a'); d.p(15, 19, '#ffb3c7');                    // 조개
+    },
+  },
+  bananaTree: {
+    // 야생 바나나 나무 (아웃도어 가구): 굵은 줄기 위로 넓적한 잎이 활짝, 초록 바나나 송이와 자주색 꽃봉오리
+    name: '야생 바나나 나무', layer: 'floor', w: 30, h: 44, flip: true,
+    draw(d, t) {
+      sandShadow(d, 15, 43, 7, 0, 0.24);
+      for (let y = 15; y <= 42; y += 1) {
+        d.r(13, y, 4, 1, '#7a8a4a'); d.p(13, y, '#9aab5a'); d.p(16, y, '#5a6a34');
+        if (y % 5 === 0) d.p(14, y, '#5a6a34');
+      }
+      const sway = Math.sin(t * 1.2);
+      // 잎: [방향, 길이, 올라가는 정도, 처지는 정도, 폭]
+      [[-1, 13, 0.55, 0.06, 2.6], [1, 13, 0.55, 0.06, 2.6], [-1, 11, 0.05, 0.05, 2.3], [1, 11, 0.05, 0.05, 2.3], [-0.3, 9, 1.2, 0.04, 2.2], [0.35, 8, 1.3, 0.05, 2]]
+        .forEach(([dir, len, rise, droop, wid], f) => {
+          for (let i = 1; i <= len; i += 1) {
+            const x = Math.round(15 + dir * i + sway * (i / len));
+            const y = Math.round(15 - rise * i + droop * i * i);
+            const w = Math.round(wid * Math.sin((Math.PI * i) / (len + 1)));
+            for (let j = -w; j <= w; j += 1) {
+              if (i % 4 === 3 && j > 0) continue;                         // 찢어진 잎 틈
+              d.p(x, y + j, j === 0 ? '#8be07a' : j < 0 ? (f % 2 ? '#5fcf5f' : '#4cc05a') : '#2f9a45');
+            }
+          }
+        });
+      for (let r = 0; r < 3; r += 1) {                                 // 바나나 송이
+        for (let k = 0; k < 4; k += 1) d.r(17 + k, 18 + r * 2, 1, 2, k % 2 ? '#8be07a' : '#a8e060');
+      }
+      d.r(18, 25, 2, 3, '#8a4a8a'); d.p(18, 25, '#b46ab4');              // 꽃봉오리
+    },
+  },
+  mograft: {
+    // 모그리 튜브 (홍련제 2026 보상 "잔디밭 모그래프트" 참고): 하얀 모그리 모양 공기 튜브 — 보라 날개, 분홍 방울
+    name: '모그리 튜브', layer: 'floor', w: 26, h: 20, flip: true,
+    draw(d) {
+      sandShadow(d, 12, 19, 12, 0, 0.22);
+      fillOval(11, 14, 10.5, 4.2, (x, y, nx, ny) => d.p(x, y, ny < -0.5 ? '#ffffff' : ny > 0.5 ? '#d8dce8' : '#f1f3f8'));
+      roomArt(d, ['pp..', 'pppp', '.ppp'], { p: '#9b7fd6' }, 4, 9);     // 날개
+      roomArt(d, ['..pp', 'pppp', 'ppp.'], { p: '#7c62c0' }, 10, 9);
+      fillOval(19, 9, 5.5, 5, (x, y, nx, ny) => d.p(x, y, nx + ny < -0.8 ? '#ffffff' : nx + ny > 0.9 ? '#d8dce8' : '#f1f3f8'));  // 머리
+      d.r(16, 9, 2, 1, '#3d2a3a'); d.r(20, 9, 2, 1, '#3d2a3a');          // 감은 눈
+      d.r(18, 11, 2, 1, '#ff7aa2');                                    // 코
+      d.r(19, 1, 1, 4, '#3d2a3a');                                     // 더듬이
+      fillOval(19.5, 1.4, 1.8, 1.5, (x, y, nx, ny) => d.p(x, y, nx + ny < -0.5 ? '#ffb3d0' : '#ff4f9a'));  // 방울
+    },
+  },
+  chocoboRaft: {
+    // 초코보 튜브 (홍련제 2026 보상 "잔디밭 초코보 래프트" 참고): 노란 초코보 모양 공기 튜브 — 주황 부리, 머리 깃털
+    name: '초코보 튜브', layer: 'floor', w: 26, h: 22, flip: true,
+    draw(d) {
+      sandShadow(d, 12, 21, 12, 0, 0.22);
+      fillOval(11, 16, 10.5, 4.2, (x, y, nx, ny) => d.p(x, y, ny < -0.5 ? '#fff3a8' : ny > 0.5 ? '#e8a92a' : '#ffd84a'));
+      roomArt(d, ['.y..', 'yy.y', 'yyyy'], { y: '#e8a92a' }, 0, 10);    // 꼬리 깃털
+      fillOval(9, 15, 4, 1.8, (x, y) => d.p(x, y, '#f2c23a'));          // 날개
+      d.r(18, 6, 4, 9, '#ffd84a'); d.p(18, 6, '#fff3a8'); d.r(21, 6, 1, 9, '#e8a92a');  // 목
+      fillOval(21, 5, 3.6, 3.2, (x, y, nx, ny) => d.p(x, y, nx + ny < -0.6 ? '#fff3a8' : '#ffd84a'));  // 머리
+      d.r(24, 5, 2, 1, '#ff9a3c'); d.r(24, 6, 1, 1, '#d9661c');          // 부리
+      d.p(22, 4, '#3d2a1a'); d.p(22, 3, '#ffffff');                     // 눈
+      [[19, 1], [20, 0], [21, 1], [18, 2]].forEach(([x, y]) => d.p(x, y, '#e8a92a'));  // 머리 깃털
+    },
+  },
+  bombRaft: {
+    // 봄 튜브 (홍련제 2026 보상 "잔디밭 봄 래프트" 참고): 동그란 봄 모양 공기 튜브 — 주황 몸, 심술 눈썹, 씩 웃는 입, 머리 위 불꽃 장식
+    name: '봄 튜브', layer: 'floor', w: 20, h: 22, flip: false,
+    draw(d) {
+      sandShadow(d, 10, 21, 9, 0, 0.22);
+      roomArt(d, ['..y.y..', '.yoyoy.', 'yoooooy'], { y: '#ffd84a', o: '#ff9a3c' }, 6, 2);  // 불꽃 장식
+      fillOval(10, 13, 8.4, 7.4, (x, y, nx, ny) => d.p(x, y, nx + ny < -0.9 ? '#ffc07a' : nx + ny > 0.9 ? '#d9661c' : '#ff9a3c'));
+      d.r(5, 10, 3, 2, '#ffffff'); d.r(12, 10, 3, 2, '#ffffff');         // 눈
+      d.p(6, 11, '#3d2a1a'); d.p(13, 11, '#3d2a1a');
+      d.r(4, 8, 3, 1, '#5a2a10'); d.r(13, 8, 3, 1, '#5a2a10');           // 심술 눈썹
+      d.p(7, 9, '#5a2a10'); d.p(12, 9, '#5a2a10');
+      d.r(6, 15, 8, 2, '#5a2a10'); d.r(7, 15, 6, 1, '#ffffff');          // 웃는 입
+      d.p(5, 14, '#5a2a10'); d.p(14, 14, '#5a2a10');
+    },
+  },
+  fishingGear: {
+    // 낚시 도구 (코스타 델 솔은 낚시터이기도 해요): 모래에 꽂은 낚싯대(줄이 흔들려요) · 청록 태클 상자 · 물고기 든 바구니
+    name: '낚시 도구', layer: 'floor', w: 26, h: 30, flip: true,
+    draw(d, t) {
+      sandShadow(d, 13, 29, 12, 0, 0.22);
+      for (let i = 0; i <= 22; i += 1) d.p(Math.round(3 + i * 0.75), Math.round(28 - i * 1.25), i < 8 ? '#8a5a34' : '#d9a066');  // 낚싯대
+      fillOval(6, 24, 1.5, 1.5, (x, y) => d.p(x, y, '#9aa3ad'));        // 릴
+      const sw = Math.sin(t * 1.5) * 1.5;
+      for (let i = 1; i <= 10; i += 1) d.p(Math.round(19 + i * 0.5 + sw * (i / 10)), 1 + i, 'rgba(255,255,255,0.6)');  // 낚싯줄
+      d.r(7, 22, 8, 6, '#24b3a8'); d.r(7, 22, 8, 1, '#5fe0d0'); d.r(7, 27, 8, 1, '#137a74');  // 태클 상자
+      d.r(9, 21, 4, 1, '#137a74'); d.r(10, 24, 2, 1, '#e8a92a');
+      d.r(16, 21, 9, 7, '#d9b15c');                                     // 물고기 바구니
+      for (let y = 22; y < 28; y += 2) for (let x = 16; x < 25; x += 2) d.p(x + (y % 4 ? 1 : 0), y, '#b08a3e');
+      d.r(16, 21, 9, 1, '#b08a3e');
+      roomArt(d, ['.s..s', 'sss.s', '.ssss', 'sss.s'], { s: '#9fc8e8' }, 18, 17);  // 물고기 꼬리
+      d.p(19, 18, '#e6f4ff');
+    },
+  },
+  moonfireAd: {
+    // 홍련제 광고판 (홍련제 보상 "문파이어 페어 광고" 참고): 기둥 두 개에 건 간판 — "MOONFIRE" 글자, 위에 봄 얼굴 장식
+    name: '홍련제 광고판', layer: 'floor', w: 40, h: 26, flip: false,
+    draw(d) {
+      sandShadow(d, 20, 25, 17, 0, 0.22);
+      d.r(4, 16, 2, 9, '#8a5a34'); d.r(34, 16, 2, 9, '#8a5a34');
+      d.r(0, 6, 40, 11, '#ff9a3c'); d.r(1, 7, 38, 9, '#fff3d6');          // 간판
+      d.text('MOONFIRE', 3, 9, '#d9661c');
+      for (let x = 2; x < 38; x += 4) { d.p(x, 15, '#ffd84a'); d.p(x + 1, 15, '#5fe0d0'); }  // 아래 장식 점
+      fillOval(20, 3.2, 3.2, 3, (x, y, nx, ny) => d.p(x, y, nx + ny < -0.6 ? '#ffc07a' : '#ff9a3c'));  // 봄 얼굴
+      d.p(19, 3, '#3d2a1a'); d.p(21, 3, '#3d2a1a'); d.r(19, 5, 3, 1, '#5a2a10');
+      d.p(20, 0, '#ffd84a'); d.p(18, 0, '#ffd84a'); d.p(22, 0, '#ffd84a');
+    },
+  },
+  gull: {
+    // 모래 위 갈매기 (라노시아 바닷가 갈매기): 하얀 몸 · 회색 날개 · 노란 부리, 가끔 모래를 콕콕
+    name: '갈매기', layer: 'floor', w: 12, h: 12, flip: true,
+    draw(d, t) {
+      sandShadow(d, 6, 11, 4, 0, 0.22);
+      const peck = (t % 3) < 0.6;
+      roomArt(d, [
+        '...gggww...',
+        '.ggggggwww.',
+        'dggggggwww.',
+        '.ddgggwwww.',
+        '....wwwww..',
+      ], { g: '#9aa3ad', d: '#3d4552', w: '#ffffff' }, 0, 4);
+      d.r(4, 9, 1, 2, '#e8a92a'); d.r(6, 9, 1, 2, '#e8a92a');            // 다리
+      d.r(3, 11, 2, 1, '#e8a92a'); d.r(6, 11, 2, 1, '#e8a92a');
+      if (peck) {                                                     // 머리 숙여 콕
+        d.r(9, 6, 2, 3, '#ffffff'); d.p(10, 6, '#3d2a1a'); d.r(11, 8, 1, 2, '#ffd84a');
+      } else {
+        d.r(8, 1, 3, 3, '#ffffff'); d.p(9, 2, '#3d2a1a'); d.r(11, 2, 1, 1, '#ffd84a'); d.p(11, 3, '#e8a92a');
+        d.r(8, 4, 2, 1, '#ffffff');
+      }
     },
   },
   kite: {
@@ -702,7 +1347,184 @@ const ROOM_ITEMS = {
       for (let x = 0; x < 32; x += 3) d.p(x + ph, water + 1, 'rgba(255,255,255,0.35)');  // 잔물결
     },
   },
+  airship: {
+    // 비공정: 하늘을 나는 나무 배 — 위엔 하얀 기낭, 뒤엔 빙글빙글 프로펠러, 뱃전엔 불 켜진 둥근 창 (천천히 둥실)
+    name: '비공정', layer: 'wall', w: 40, h: 24, flip: true,
+    draw(d, t) {
+      const bob = Math.round(Math.sin(t * 0.9));
+      const o = 1 + bob;
+      roomArt(d, ['..cc', '.ccc', 'cccc', '.ccc'], { c: '#c9bca4' }, 2, o + 1);   // 꼬리 날개
+      fillOval(20, o + 5, 15, 5, (x, y, nx, ny) => {                    // 기낭
+        let c = ny < -0.45 ? '#ffffff' : ny > 0.5 ? '#d9d2c4' : '#f4f1ea';
+        if (x % 5 === 0 && Math.abs(ny) < 0.85) c = '#d9d2c4';
+        d.p(x, y, c);
+      });
+      [12, 20, 28].forEach((x) => d.r(x, o + 10, 1, 3, '#8a5a34'));      // 밧줄
+      for (let y = 13; y <= 18; y += 1) {                              // 뱃몸
+        const x0 = 8 + Math.max(0, y - 16);
+        const x1 = 34 - Math.max(0, (y - 14) * 2);
+        d.r(x0, y + bob, x1 - x0 + 1, 1, y === 13 ? '#d9a066' : y === 18 ? '#6b4423' : y % 2 ? '#a06a3c' : '#8a5a34');
+      }
+      d.r(34, 12 + bob, 2, 2, '#a06a3c'); d.p(36, 12 + bob, '#d9a066');  // 뱃머리
+      [13, 18, 23, 28].forEach((x) => d.p(x, 15 + bob, '#fff3a8'));      // 둥근 창
+      d.r(19, 16 + bob, 6, 2, '#6b4423');                                // 옆 지느러미
+      const spin = Math.floor(t * 8) % 2;                                // 프로펠러
+      d.r(6, 15 + bob, 2, 1, '#5c6570');
+      if (spin) d.r(4, 12 + bob, 1, 7, '#9aa3ad'); else d.r(2, 15 + bob, 5, 1, '#9aa3ad');
+      d.p(4, 15 + bob, '#3d4552');
+    },
+  },
+  galleon: {
+    // 림사 로민사 범선: 하얀 돛을 활짝 편 세 돛대 나무 범선 (남색 띠 · 돛대 깃발), 물결에 흔들려요
+    name: '림사 로민사 범선', layer: 'wall', w: 40, h: 34, flip: true,
+    draw(d, t) {
+      const bob = Math.round(Math.sin(t * 1.1));
+      [12, 21, 30].forEach((x, i) => {
+        d.r(x, 2 + bob, 1, 22, '#6b4423');                               // 돛대
+        d.r(x, 1 + bob, 3, 1, '#245f9a');                               // 깃발
+        [[5, 7], [13, 6]].forEach(([y0, hgt], k) => {                    // 돛 두 장
+          const w = i === 1 ? 10 : 8;
+          for (let y = 0; y < hgt; y += 1) {
+            const belly = Math.round(Math.sin((Math.PI * y) / hgt) * 1.2);
+            for (let xx = -w / 2 - belly; xx < w / 2 + belly; xx += 1) {
+              const c = i === 1 && k === 0 && (y === 2 || y === 3) ? '#245f9a' : xx > w / 2 - 2 ? '#e2d4bc' : '#fff8ec';
+              d.p(Math.round(x + xx + 0.5), y0 + y + bob, c);
+            }
+          }
+          d.r(x - w / 2, y0 - 1 + bob, w + 1, 1, '#8a5a34');             // 활대
+        });
+      });
+      for (let i = 0; i <= 5; i += 1) d.p(35 + i, 22 - Math.round(i * 0.9) + bob, '#8a5a34');  // 뱃머리 기둥
+      for (let y = 22; y <= 29; y += 1) {                              // 뱃몸
+        const x0 = y <= 24 ? 3 : 3 + (y - 24);
+        const x1 = 36 - Math.max(0, (y - 23) * 1.4);
+        d.r(x0, y + bob, Math.round(x1 - x0 + 1), 1, y === 22 ? '#d9a066' : y === 25 ? '#245f9a' : y === 29 ? '#5a3a22' : y % 2 ? '#8a5a34' : '#a06a3c');
+      }
+      d.r(3, 19 + bob, 8, 3, '#a06a3c'); d.r(3, 19 + bob, 8, 1, '#d9a066'); d.p(5, 20 + bob, '#fff3a8'); d.p(8, 20 + bob, '#fff3a8');  // 고물 선실
+      for (let x = 8; x < 32; x += 5) d.r(x, 24 + bob, 2, 1, '#3d2a1a');   // 포문
+      const ph = Math.floor(t * 3) % 4;
+      for (let x = 0; x < 40; x += 1) {                                 // 물결
+        if ((x + ph) % 4 === 0) d.p(x, 31, 'rgba(255,255,255,0.75)');
+        if ((x + ph + 2) % 6 === 0) d.p(x, 32, 'rgba(255,255,255,0.45)');
+      }
+    },
+  },
+  bombBalloon: {
+    // 봄 풍선 (홍련제 2024 보상 "통통 봄 풍선" 참고): 끈 달린 봄 얼굴 풍선이 하늘에 둥실
+    name: '봄 풍선', layer: 'wall', w: 14, h: 26, flip: false,
+    draw(d, t) {
+      const bob = Math.round(Math.sin(t * 1.4) * 1.2);
+      roomArt(d, ['y.y.y', 'oyoyo'], { y: '#ffd84a', o: '#ff9a3c' }, 5, 1 + bob);  // 불꽃 장식
+      fillOval(7, 8 + bob, 5.5, 5.2, (x, y, nx, ny) => d.p(x, y, nx + ny < -0.8 ? '#ffc07a' : nx + ny > 0.9 ? '#d9661c' : '#ff9a3c'));
+      d.p(4, 7 + bob, '#ffffff'); d.p(9, 7 + bob, '#ffffff'); d.p(5, 7 + bob, '#3d2a1a'); d.p(10, 7 + bob, '#3d2a1a');
+      d.r(4, 6 + bob, 2, 1, '#5a2a10'); d.r(9, 6 + bob, 2, 1, '#5a2a10');
+      d.r(5, 10 + bob, 4, 1, '#5a2a10'); d.r(6, 10 + bob, 2, 1, '#ffffff');
+      d.p(7, 14 + bob, '#d9661c');                                      // 묶은 꼭지
+      for (let y = 15 + bob; y <= 25; y += 1) d.p(7 + Math.round(Math.sin(t * 2 + y * 0.5) * 0.8), y, 'rgba(255,255,255,0.75)');  // 끈
+    },
+  },
+  gulls: {
+    // 갈매기 떼: 하늘에서 날갯짓하며 빙글빙글 도는 갈매기 세 마리
+    name: '날아가는 갈매기', layer: 'wall', w: 30, h: 16, flip: true,
+    draw(d, t) {
+      const UP = ['#...#', '.#.#.', '..#..'];
+      const DOWN = ['.....', '##.##', '..#..'];
+      [[4, 6, 0], [14, 2, 1.7], [22, 8, 3.1]].forEach(([x0, y0, ph]) => {
+        const x = Math.round(x0 + Math.cos(t * 0.6 + ph) * 2.5);
+        const y = Math.round(y0 + Math.sin(t * 0.6 + ph) * 2);
+        const art = Math.floor(t * 4 + ph * 2) % 2 ? UP : DOWN;
+        roomArt(d, art, { '#': '#f4f6fa' }, x, y);
+        d.p(x + 2, y + 2, '#5c6570');
+      });
+    },
+  },
+  buoy: {
+    // 부표: 물결에 까딱까딱 흔들리는 노란 부표 (꼭대기 불빛은 밤에 깜빡여요)
+    name: '부표', layer: 'wall', w: 10, h: 16, flip: false,
+    draw(d, t) {
+      const bob = Math.round(Math.sin(t * 1.8));
+      d.r(4, 1 + bob, 2, 2, '#c9bca4');                                  // 불빛 자리
+      d.r(4, 3 + bob, 2, 3, '#5c6570');
+      for (let y = 6; y <= 11; y += 1) {
+        const hw = 1 + Math.round((y - 6) * 0.6);
+        d.r(5 - hw, y + bob, hw * 2, 1, y === 8 || y === 9 ? '#ffffff' : '#ffd84a');
+        d.p(5 - hw, y + bob, '#fff3a8'); d.p(4 + hw, y + bob, '#e8a92a');
+      }
+      d.r(1, 12 + bob, 8, 1, '#e8a92a');
+      const ph = Math.floor(t * 2) % 3;
+      for (let x = 0; x < 10; x += 3) d.p(x + ph, 13, 'rgba(255,255,255,0.7)');
+      d.r(2, 14, 6, 1, 'rgba(255,255,255,0.35)');
+    },
+    glow(d, t, it, env) {
+      if (!roomDark(env)) return;
+      const bob = Math.round(Math.sin(t * 1.8));
+      if (t % 2 < 1) {
+        glowHalo(d, 5, 2 + bob, 4, '255,240,160', 0.5);
+        d.r(4, 1 + bob, 2, 2, '#fff3a8');
+      }
+    },
+  },
+  leviathan: {
+    // 리바이어선 (바다의 신): 바다 위로 푸른 몸을 둥글게 내밀었다 잠기는 거대한 바다뱀 —
+    // 비늘 · 반투명 등지느러미, 금빛 눈과 뒤로 뻗은 머리 지느러미, 물보라
+    name: '리바이어선', layer: 'wall', w: 56, h: 32, flip: true,
+    draw(d, t) {
+      const water = 28;
+      const rise = 0.8 + 0.2 * Math.sin(t * 0.8);
+      const BODY = ['#9fd8f0', '#5fb0d8', '#3a7fb8', '#2f6aa6', '#cdeeff'];
+      [[11, 8], [29, 9.5]].forEach(([cx, r]) => {                     // 둥글게 솟은 몸 두 개
+        for (let x = Math.ceil(cx - r); x <= Math.floor(cx + r); x += 1) {
+          const dx = Math.abs(x - cx);
+          const top = Math.round(water - Math.sqrt(Math.max(0, r * r - dx * dx)) * 1.4 * rise);
+          for (let k = 0; k < 5; k += 1) {
+            const y = top + k;
+            if (y >= water) break;
+            d.p(x, y, k === 2 && (x + y) % 3 === 0 ? '#2a5f98' : BODY[k]);
+          }
+          if (Math.round(x - cx) % 3 === 0 && dx < r - 1) {              // 등지느러미
+            d.p(x, top - 1, '#5fe0d0'); d.p(x - 1, top - 1, 'rgba(95,224,208,0.55)');
+            d.p(x, top - 2, '#5fe0d0'); d.p(x, top - 3, '#b8fff6');
+          }
+        }
+      });
+      const hy = Math.round(water - 21 * rise);                         // 머리 꼭대기 줄
+      for (let y = hy + 5; y < water; y += 1) {                        // 목 (물에서 비스듬히 솟아요)
+        const k = (water - y) / (water - hy - 5);
+        const x = Math.round(44 + k * 4);
+        d.r(x, y, 5, 1, '#3a7fb8'); d.p(x, y, '#5fb0d8'); d.p(x + 4, y, '#cdeeff');
+        if (y % 3 === 0) d.p(x + 2, y, '#2a5f98');
+        if (y % 3 === 1) d.p(x - 1, y, '#5fe0d0');
+      }
+      fillOval(50, hy + 3, 4.5, 3.3, (x, y, nx, ny) => d.p(x, y, ny < -0.4 ? '#7cc8f0' : ny > 0.4 ? '#2a5f98' : '#3a7fb8'));  // 머리
+      d.r(53, hy + 3, 3, 2, '#3a7fb8'); d.r(53, hy + 5, 2, 1, '#cdeeff'); d.p(55, hy + 3, '#2a5f98');  // 주둥이 · 턱
+      d.r(50, hy + 2, 2, 1, '#ffd84a'); d.p(51, hy + 2, '#fff3a8');        // 금빛 눈
+      [[46, hy + 1], [45, hy], [44, hy - 1], [47, hy - 1], [46, hy - 2], [45, hy + 3], [44, hy + 4], [48, hy]]
+        .forEach(([x, y]) => d.p(x, y, '#5fe0d0'));                      // 머리 지느러미
+      d.p(43, hy - 2, '#b8fff6'); d.p(43, hy + 5, '#b8fff6');
+      const ph = Math.floor(t * 3) % 3;
+      [[2, 0], [19, 1], [21, 0], [38, 1], [43, 0], [49, 1]].forEach(([x, k]) => {  // 물보라
+        d.p(x, water - 1 - ((k + ph) % 2), 'rgba(255,255,255,0.85)');
+        d.p(x + 1, water - 2 - ((k + ph) % 2), 'rgba(255,255,255,0.5)');
+      });
+      for (let x = 0; x < 56; x += 3) d.p(x + ph, water, 'rgba(255,255,255,0.5)');  // 잔물결
+      d.r(0, water + 1, 56, 1, 'rgba(255,255,255,0.2)');
+    },
+  },
 };
+
+// 꾸미기 칸에 보여 줄 순서 (놓는 곳마다 나눠서 보여 줘요)
+const ROOM_PICK_ORDER = [
+  // 모래 위에 두기
+  'parasol', 'islandParasolTable', 'lounger', 'islandChair', 'hammock', 'campingTent', 'drinkTable', 'shavedIce', 'cooler',
+  'lemonadeStand', 'tikiBar', 'orangeCrate', 'waterBombStand', 'portablePool', 'bbqSpit', 'bonfire', 'summerBonfire',
+  'tikiTorch', 'moonfireLantern', 'toroLantern', 'seastoneBrazier', 'windChime', 'ornamentalBamboo', 'moonfireTower',
+  'moonfireAd', 'sign', 'dhow', 'anchor', 'barrels', 'fishingGear', 'surfboard', 'woodenBucket', 'bucket', 'sandcastle',
+  'beachBall', 'mograft', 'chocoboRaft', 'bombRaft', 'palmSmall', 'bananaTree', 'roselleHedge', 'blueCoral', 'crab', 'gull',
+  // 모래에 깔기
+  'towel', 'swimRing', 'shells',
+  // 뒤쪽 하늘 · 바다
+  'kite', 'bombBalloon', 'gulls', 'airship', 'sailboat', 'galleon', 'buoy', 'dolphin', 'leviathan',
+];
 
 /* ---------- 처음 방 ----------
    배경은 코스타 델 솔 바닷가 하나, 바닥은 흰 모래사장 하나예요 (wall · floor는 저장 모양을 지키려고 남겨 둬요).
@@ -1912,32 +2734,37 @@ function renderRoomTools() {
       el('p', 'banner-tip', '방 안의 소품을 누르면 골라져요. 누른 채로 끌면 옮겨지고, 고른 뒤 키보드 화살표로 한 칸씩 움직일 수도 있어요.'));
   }
 
-  // 소품 넣기
+  // 소품 넣기 (놓는 곳마다 나눠서, ROOM_PICK_ORDER 순서로)
   const pickBox = el('div', 'my-banner-info');
-  const picks = el('div', 'room-picks');
-  Object.entries(ROOM_ITEMS).forEach(([type, def]) => {
-    const b = button('', 'room-pick', () => {
-      const item = { id: uid(), type, x: 0, y: 0, flip: false };
-      if (def.layer === 'wall') {
-        item.x = Math.round((BACK.x0 + BACK.x1 - def.w) / 2);
-        item.y = Math.round((BACK.y0 + BACK.y1 - def.h) / 2);
-      } else {
-        item.x = Math.round((ROOM_W - def.w) / 2);
-        item.y = 96 - def.h;
-      }
-      clampRoomItem(item);
-      st.items.push(item);
-      room.selected = item.id;
-      saveNow('miniroom');
-      renderRoomTools();
-      drawRoom(performance.now() / 1000);
-      room.canvas.setAttribute('aria-label', roomLabel());
+  pickBox.append(el('p', 'intro-row-title', `소품 넣기 (${Object.keys(ROOM_ITEMS).length}가지 · 누르면 방 가운데에 놓여요)`));
+  const order = [...ROOM_PICK_ORDER, ...Object.keys(ROOM_ITEMS).filter((k) => !ROOM_PICK_ORDER.includes(k))];
+  [['floor', '모래 위에 두기'], ['rug', '모래에 깔기'], ['wall', '뒤쪽 하늘 · 바다에 띄우기']].forEach(([layer, title]) => {
+    const picks = el('div', 'room-picks');
+    order.filter((type) => ROOM_ITEMS[type]?.layer === layer).forEach((type) => {
+      const def = ROOM_ITEMS[type];
+      const b = button('', 'room-pick', () => {
+        const item = { id: uid(), type, x: 0, y: 0, flip: false };
+        if (def.layer === 'wall') {
+          item.x = Math.round((BACK.x0 + BACK.x1 - def.w) / 2);
+          item.y = Math.round((BACK.y0 + BACK.y1 - def.h) / 2);
+        } else {
+          item.x = Math.round((ROOM_W - def.w) / 2);
+          item.y = 96 - def.h;
+        }
+        clampRoomItem(item);
+        st.items.push(item);
+        room.selected = item.id;
+        saveNow('miniroom');
+        renderRoomTools();
+        drawRoom(performance.now() / 1000);
+        room.canvas.setAttribute('aria-label', roomLabel());
+      });
+      b.title = `${def.name} 넣기`;
+      b.append(roomItemPreview(type), el('span', 'room-pick-name', def.name));
+      picks.append(b);
     });
-    b.title = `${def.name} 넣기`;
-    b.append(roomItemPreview(type), el('span', 'room-pick-name', def.name));
-    picks.append(b);
+    pickBox.append(el('p', 'room-pick-group', title), picks);
   });
-  pickBox.append(el('p', 'intro-row-title', '소품 넣기 (누르면 방 가운데에 놓여요)'), picks);
 
   // 내 이미지 넣기
   const imageBox = el('div', 'my-banner-info');
@@ -1977,7 +2804,7 @@ function renderRoomTools() {
     selBox,
     imageBox,
     pickBox,
-    el('p', 'banner-tip', '모래 위 소품은 아래쪽(앞)에 둘수록 앞에 보여요. 하늘 · 바다 소품(연 · 돛단배 · 돌고래)은 [앞으로]·[뒤로]로 겹치는 순서를 바꿔요.'),
+    el('p', 'banner-tip', '모래 위 소품은 아래쪽(앞)에 둘수록 앞에 보여요. 하늘 · 바다 소품(연 · 비공정 · 범선 · 리바이어선 등)은 [앞으로]·[뒤로]로 겹치는 순서를 바꿔요.'),
     resetBox,
   );
 }
