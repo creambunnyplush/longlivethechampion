@@ -1343,32 +1343,98 @@ function drawArcadionLive(d, t) {
    맑은 바다 위로 나무 다리가 이어진 물 위 오두막, 빛나는 산호초, 물가의 회색 바위, 곶 위의 등대,
    노을 (이곳 음악 이름이 "Ruby Sunrise"), 여름 축제 때의 줄 전구 · 불꽃놀이.
    이 배경은 방이 아니라 탁 트인 바닷가예요: 벽 · 천장 · 모서리 선 없이 미니룸 칸 전체(188×112)를
-   풍경 한 장으로 깔아요 (paintBeachBase). 풍경은 처음 한 번만 만들어 두고(costaScene),
-   물거품 · 반짝임 · 배 · 갈매기 · 등대 불빛 · 줄 전구 · 불꽃은 그릴 때마다 위에 그려요
-   (하늘 · 바다 · 모래 칸에만 그려서 오두막이나 야자수 앞으로 튀어나오지 않아요) */
-const COSTA_SKY = ['#2b2160', '#36246a', '#442873', '#552b7a', '#6a2f7e', '#80337f', '#97387c', '#ad3f78',
-  '#c24a72', '#d4586c', '#e36a66', '#ee7f60', '#f6965c', '#fbae5c', '#fdc462', '#fed772'];
-const COSTA_SEA = ['#5a4f9e', '#54589f', '#4a68a8', '#3f7cb2', '#3790ba', '#33a3bf', '#36b4c2', '#41c3c4',
-  '#52d0c6', '#66dbc9', '#7ce4cc', '#93ebd0', '#a8f0d4', '#bdf4da'];
+   풍경 한 장으로 깔아요 (paintBeachBase). 풍경은 시간대마다 한 번만 만들어 두고(costaScene),
+   물거품 · 반짝임 · 배 · 갈매기 · 등대 불빛 · 줄 전구 · 별 · 불꽃은 그릴 때마다 위에 그려요
+   (하늘 · 바다 · 모래 칸에만 그려서 오두막이나 야자수 앞으로 튀어나오지 않아요).
+   하늘은 보는 사람 컴퓨터의 시계를 따라 바뀌어요:
+   5~8시 일출(푸른빛이 도는 새벽 하늘) · 8~17시 낮(파란 하늘) · 17~20시 일몰(노을) · 20~5시 밤(달 · 별 · 선명한 불꽃) */
 const COSTA_HORIZON = 44;                     // 하늘 마지막 줄 (그 아래가 바다)
 const COSTA_SHORE = 66;                       // 물거품 줄 (그 아래가 모래사장)
-const COSTA_SUN = { u: 112, v: 43, r: 9 };    // 수평선에 반쯤 걸린 해
 const COSTA_HUTS = [60, 84, 140];             // 물 위 오두막 가운데 자리
-let costaCache = null;
 
-// 노을 하늘 색 (두 색 사이는 바둑판 점으로 섞어서 도트 느낌 그대로 부드럽게)
-function costaSkyColor(u, v) {
-  const f = Math.min(1, Math.max(0, v / COSTA_HORIZON)) * (COSTA_SKY.length - 1);
+// 시간대마다 하늘 · 바다 · 해(달) · 구름 · 먼 섬 색과, 풍경(절벽 · 오두막 · 야자수 · 모래)에 씌울 빛(light)
+const COSTA_TIMES = {
+  dawn: {   // 일출: 위는 푸른 새벽빛, 수평선 쪽은 분홍 · 살구빛
+    sky: ['#1f3a7a', '#24468a', '#2a5298', '#335ea4', '#3f6aae', '#4e76b6', '#6080bc', '#7488c0',
+      '#8a8ec2', '#a294c2', '#ba9abe', '#d0a2b8', '#e2acb0', '#eebaa8', '#f6c8a2', '#fbd6a0'],
+    sea: ['#4a5a9e', '#46669f', '#4274aa', '#3c84b4', '#3794bc', '#36a2c0', '#3cb0c2', '#48bcc4',
+      '#58c8c6', '#6cd2c8', '#80dccc', '#96e4d0', '#aaeed4', '#bef2da'],
+    sun: { u: 106, v: 40, r: 8, core: '#fffbe8', rim: '#ffe0a0', glow: '#ffd0a0', glowR: 7 },
+    reflect: '#ffe6b0',
+    cloud: ['#8a8ac8', '#ffc8b4'],
+    island: ['#6a78a8', '#56649a'],
+    light: { color: '#7f9ad8', k: 0.12, bright: 0.96 },
+    gull: '#3a3a66',
+    beam: 0.45,
+  },
+  day: {    // 낮: 파란 하늘, 높이 뜬 해, 하얀 구름, 쨍한 바다
+    sky: ['#2f6fd0', '#3478d4', '#3a80d8', '#4088dc', '#4890e0', '#5098e2', '#58a0e6', '#62a8e8',
+      '#6cb0ea', '#78b8ec', '#84c0ee', '#90c8f0', '#9ed0f2', '#acd8f4', '#bae0f6', '#c8e8f8'],
+    sea: ['#2a78c8', '#2884cc', '#2690cf', '#249cd0', '#26a8d0', '#2cb4d0', '#36bfcf', '#44c9ce',
+      '#56d2cd', '#6adacd', '#80e2ce', '#96e8d2', '#aceed6', '#c0f2dc'],
+    sun: { u: 150, v: 10, r: 6, core: '#ffffff', rim: '#fff6c8', glow: '#fffbe0', glowR: 9 },
+    reflect: null,
+    cloud: ['#ffffff', '#f4f8ff'],
+    island: ['#7ab0a8', '#5e9a94'],
+    light: { color: '#fff6e0', k: 0.04, bright: 1.1 },
+    gull: '#46506e',
+    beam: 0,
+  },
+  dusk: {   // 일몰: 노을
+    sky: ['#2b2160', '#36246a', '#442873', '#552b7a', '#6a2f7e', '#80337f', '#97387c', '#ad3f78',
+      '#c24a72', '#d4586c', '#e36a66', '#ee7f60', '#f6965c', '#fbae5c', '#fdc462', '#fed772'],
+    sea: ['#5a4f9e', '#54589f', '#4a68a8', '#3f7cb2', '#3790ba', '#33a3bf', '#36b4c2', '#41c3c4',
+      '#52d0c6', '#66dbc9', '#7ce4cc', '#93ebd0', '#a8f0d4', '#bdf4da'],
+    sun: { u: 112, v: 43, r: 9, core: '#fff4d0', rim: '#ffd98a', glow: '#ffd98a', glowR: 6 },
+    reflect: '#ffd98a',
+    cloud: ['#c8638a', '#ffc49a'],
+    island: ['#9a6a8e', '#7a5a8a'],
+    light: null,
+    gull: '#3a2440',
+    beam: 0.6,
+  },
+  night: {  // 밤: 어두운 밤하늘에 달 · 별, 산호초는 더 밝게 빛나고 불꽃은 선명하게
+    sky: ['#05061a', '#070820', '#090a26', '#0b0d2c', '#0d1032', '#0f1338', '#11163e', '#131a44',
+      '#161e4a', '#1a2350', '#1e2856', '#232e5c', '#283462', '#2e3a68', '#34416e', '#3a4874'],
+    sea: ['#1c2450', '#1a2a56', '#18305c', '#163862', '#154068', '#14486c', '#155070', '#165872',
+      '#186074', '#1c6876', '#227078', '#28787a', '#30807c', '#38887e'],
+    moon: { u: 150, v: 12, r: 5 },
+    reflect: '#c8d4f0',
+    cloud: ['#1c2048', '#2a2e5c'],
+    island: ['#1c1e40', '#141632'],
+    light: { color: '#101640', k: 0.5, bright: 0.62 },
+    sandLight: { color: '#3c4c94', k: 0.5, bright: 0.8 },   // 모래는 달빛을 받아 푸르스름하게
+    gull: null,
+    beam: 0.85,
+    stars: true,
+  },
+};
+
+// 지금 시간대 (보는 사람 컴퓨터의 시계 기준)
+let costaTimeForce = null;   // 시험용: 'dawn' · 'day' · 'dusk' · 'night'를 넣으면 시계와 상관없이 그 시간대로 그려요
+function costaTime(now = new Date()) {
+  if (costaTimeForce) return costaTimeForce;
+  const h = now.getHours();
+  if (h >= 5 && h < 8) return 'dawn';
+  if (h >= 8 && h < 17) return 'day';
+  if (h >= 17 && h < 20) return 'dusk';
+  return 'night';
+}
+const costaCache = {};
+
+// 하늘 색 (두 색 사이는 바둑판 점으로 섞어서 도트 느낌 그대로 부드럽게)
+function costaSkyColor(T, u, v) {
+  const f = Math.min(1, Math.max(0, v / COSTA_HORIZON)) * (T.sky.length - 1);
   const i = Math.floor(f);
   const frac = f - i;
-  const next = Math.min(COSTA_SKY.length - 1, i + 1);
-  return COSTA_SKY[frac > 0.66 || (frac > 0.33 && (u + v) % 2) ? next : i];
+  const next = Math.min(T.sky.length - 1, i + 1);
+  return T.sky[frac > 0.66 || (frac > 0.33 && (u + v) % 2) ? next : i];
 }
 
-// 바다 색 (수평선 쪽은 노을빛 남보라, 물가로 올수록 맑은 옥빛)
-function costaSeaColor(v) {
+// 바다 색 (수평선 쪽은 하늘빛을 머금고, 물가로 올수록 맑은 옥빛)
+function costaSeaColor(T, v) {
   const k = (v - COSTA_HORIZON - 1) / (COSTA_SHORE - COSTA_HORIZON - 1);
-  return COSTA_SEA[Math.min(COSTA_SEA.length - 1, Math.max(0, Math.floor(k * COSTA_SEA.length)))];
+  return T.sea[Math.min(T.sea.length - 1, Math.max(0, Math.floor(k * T.sea.length)))];
 }
 
 // 흰 모래 (앞으로 올수록 밝게, 바람이 만든 잔물결 무늬, 모래 알갱이 · 조개껍데기)
@@ -1381,13 +1447,23 @@ function costaSandColor(u, v) {
   return c;
 }
 
-// 바닷가 풍경 한 장 (px: 칸마다 색, kind: sky · sun · sea · sand · thing)
-function costaScene() {
-  if (costaCache) return costaCache;
+// 시간대의 빛을 씌워요 (밤엔 어둡고 푸르게, 새벽엔 살짝 푸르게, 낮엔 조금 밝게)
+function costaLit(T, c, light = T.light) {
+  if (!light) return c;
+  return shade(mix(c, hexRGB(light.color), light.k), light.bright).map((x) => Math.min(255, x));
+}
+
+// 바닷가 풍경 한 장 (px: 칸마다 색, kind: sky · sun · sea · sand · thing · glow)
+// glow는 창 불빛 · 줄 전구 · 등대 불빛처럼 밤에도 어두워지지 않는 칸이에요
+function costaScene(time) {
+  if (costaCache[time]) return costaCache[time];
+  const T = COSTA_TIMES[time];
+  const night = time === 'night';
   const W = ROOM_W;
   const H = ROOM_H;
   const HZ = COSTA_HORIZON;
   const SH = COSTA_SHORE;
+  const orb = T.sun || T.moon;   // 물에 비치는 해 · 달
   const px = new Array(W * H);
   const kind = new Array(W * H);
   const put = (u, v, c, k = 'thing') => {
@@ -1402,15 +1478,20 @@ function costaScene() {
   for (let v = 0; v < H; v += 1) {
     for (let u = 0; u < W; u += 1) {
       if (v <= HZ) {
-        put(u, v, costaSkyColor(u, v), 'sky');
+        put(u, v, costaSkyColor(T, u, v), 'sky');
       } else if (v < SH) {
         const dv = v - HZ;
-        let c = hexRGB(costaSeaColor(v));
-        if (v % 2 === 0 && (u + v * 5) % 11 < 2) c = mix(c, hexRGB('#ffffff'), 0.2);              // 잔물결
-        if (v >= 58 && roomHash(Math.floor(u / 5), Math.floor(v / 2)) < 0.3) c = mix(c, hexRGB('#8ff5e2'), 0.4);  // 빛나는 산호초
-        if (v >= 59 && roomHash(u, v * 3) < 0.02) c = hexRGB('#ff9eb0');                          // 분홍 산호
-        const hw = 2 + dv * 0.55;                                                                   // 물에 비친 해
-        if (Math.abs(u - COSTA_SUN.u) <= hw && roomHash(u, v) < 0.6 - dv * 0.015) c = mix(c, hexRGB('#ffd98a'), 0.75);
+        let c = hexRGB(costaSeaColor(T, v));
+        if (v % 2 === 0 && (u + v * 5) % 11 < 2) c = mix(c, hexRGB('#ffffff'), night ? 0.08 : 0.2);  // 잔물결
+        if (v >= 58 && roomHash(Math.floor(u / 5), Math.floor(v / 2)) < 0.3) {
+          c = night ? mix(c, hexRGB('#4fe8d8'), 0.45) : mix(c, hexRGB('#8ff5e2'), 0.4);           // 빛나는 산호초
+        }
+        if (v >= 59 && roomHash(u, v * 3) < 0.02) c = hexRGB(night ? '#c86a8a' : '#ff9eb0');       // 분홍 산호
+        if (T.reflect) {                                                                            // 물에 비친 해 · 달
+          const hw = T.moon ? 1 + dv * 0.3 : 2 + dv * 0.55;
+          const chance = T.moon ? 0.45 - dv * 0.012 : 0.6 - dv * 0.015;
+          if (Math.abs(u - orb.u) <= hw && roomHash(u, v) < chance) c = mix(c, hexRGB(T.reflect), T.moon ? 0.6 : 0.75);
+        }
         put(u, v, c, 'sea');
       } else if (v === SH) {
         put(u, v, '#f4fbff', 'sand');                                                              // 물거품
@@ -1422,31 +1503,71 @@ function costaScene() {
     }
   }
 
-  // 2. 해 (수평선에 반쯤 걸려요) + 둘레 빛
-  for (let v = 0; v <= HZ; v += 1) {
-    for (let u = 0; u < W; u += 1) {
-      const dd = Math.hypot(u - COSTA_SUN.u, v - COSTA_SUN.v);
-      if (dd <= COSTA_SUN.r) put(u, v, dd < COSTA_SUN.r - 3 ? '#fff4d0' : '#ffd98a', 'sun');
-      else if (dd <= COSTA_SUN.r + 6) put(u, v, mix(get(u, v), hexRGB('#ffd98a'), 0.4 * (1 - (dd - COSTA_SUN.r) / 6)), 'sky');
+  // 2. 밤하늘의 별 (작은 별은 흩뿌리고, 밝은 별 몇 개는 십자 모양)
+  const stars = [];
+  if (T.stars) {
+    for (let v = 0; v <= HZ - 4; v += 1) {
+      for (let u = 0; u < W; u += 1) {
+        const n = roomHash(u * 13 + 5, v * 7 + 3);
+        if (n >= 0.011) continue;
+        put(u, v, n < 0.003 ? '#ffffff' : n < 0.007 ? '#c8d4ff' : '#fff0c0', 'sky');
+        if (n < 0.006) stars.push([u, v]);
+      }
+    }
+    [[30, 5], [70, 3], [124, 7], [178, 16], [92, 19], [58, 26], [168, 31]].forEach(([u, v]) => {
+      put(u, v, '#ffffff', 'sky');
+      [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dx, dy]) => put(u + dx, v + dy, mix(get(u + dx, v + dy), hexRGB('#aab8ff'), 0.7), 'sky'));
+      stars.push([u, v]);
+    });
+  }
+
+  // 3. 해 또는 달 + 둘레 빛
+  if (T.sun) {
+    const s = T.sun;
+    for (let v = 0; v <= HZ; v += 1) {
+      for (let u = 0; u < W; u += 1) {
+        const dd = Math.hypot(u - s.u, v - s.v);
+        if (dd <= s.r) put(u, v, dd < s.r - 3 ? s.core : s.rim, 'sun');
+        else if (dd <= s.r + s.glowR) put(u, v, mix(get(u, v), hexRGB(s.glow), 0.4 * (1 - (dd - s.r) / s.glowR)), 'sky');
+      }
+    }
+  } else if (T.moon) {
+    const m = T.moon;
+    for (let v = 0; v <= HZ; v += 1) {
+      for (let u = 0; u < W; u += 1) {
+        const dd = Math.hypot(u - m.u, v - m.v);
+        if (dd <= m.r) {
+          const crater = roomHash(u * 3, v * 5) < 0.18 || (u - m.u === 1 && v - m.v === -1) || (u - m.u === -2 && v - m.v === 1);
+          put(u, v, crater ? '#d8d2b4' : dd > m.r - 1 && u > m.u ? '#e4dec2' : '#f8f4dc', 'sun');
+        } else if (dd <= m.r + 7) {
+          put(u, v, mix(get(u, v), hexRGB('#8a9ad0'), 0.35 * (1 - (dd - m.r) / 7)), 'sky');
+        }
+      }
     }
   }
 
-  // 3. 노을에 물든 가로 구름 (높은 건 분홍, 낮은 건 금빛)
+  // 4. 가로 구름 (일출 · 일몰엔 물든 구름, 낮엔 하얀 구름에 아래쪽 그늘, 밤엔 어스름한 구름)
   [[6, 52, 9], [16, 42, 10], [70, 132, 15], [82, 122, 16], [28, 76, 23], [38, 66, 24], [124, 176, 27], [134, 164, 28],
     [0, 26, 33], [66, 96, 37], [150, 187, 36], [160, 182, 37]].forEach(([a, b, v]) => {
-    const base = mix(hexRGB('#c8638a'), hexRGB('#ffc49a'), v / HZ);
-    for (let u = a; u <= b; u += 1) put(u, v, u === a || u === b ? mix(base, get(u, v), 0.5) : base, 'sky');
+    const base = mix(hexRGB(T.cloud[0]), hexRGB(T.cloud[1]), v / HZ);
+    for (let u = a; u <= b; u += 1) {
+      if (kind[v * W + u] === 'sun') continue;
+      let c = u === a || u === b ? mix(base, get(u, v), 0.5) : base;
+      if (night) c = mix(get(u, v), c, 0.7);
+      put(u, v, c, 'sky');
+      if (time === 'day' && u > a && u < b && kind[(v + 1) * W + u] === 'sky') put(u, v + 1, mix(get(u, v + 1), hexRGB('#dfe8f6'), 0.55), 'sky');
+    }
   });
 
-  // 4. 멀리 오른쪽 섬 그림자 (봉우리 두 개)
+  // 5. 멀리 오른쪽 섬 그림자 (봉우리 두 개)
   for (let u = 146; u < W; u += 1) {
     const h = Math.max(7 - Math.abs(u - 166) / 3, 4.5 - Math.abs(u - 183) / 2.5);
     if (h < 0.5) continue;
     const top = HZ - Math.round(h);
-    for (let v = top; v <= HZ; v += 1) put(u, v, v === top ? '#9a6a8e' : '#7a5a8a');
+    for (let v = top; v <= HZ; v += 1) put(u, v, v === top ? T.island[0] : T.island[1]);
   }
 
-  // 5. 왼쪽 곶 (회색 바위 절벽 + 위엔 풀) 과 등대
+  // 6. 왼쪽 곶 (회색 바위 절벽 + 위엔 풀) 과 등대
   const cliffTop = (u) => Math.round(18 + Math.pow(u / 46, 1.6) * 24 + roomHash(u >> 1, 3) * 2);
   for (let u = 0; u <= 46; u += 1) {
     const top = cliffTop(u);
@@ -1472,15 +1593,20 @@ function costaScene() {
       put(u, v, c);
     }
   }
+  // 등대 불빛 방 (낮엔 불이 꺼져서 유리창 색)
+  const lampOn = T.beam > 0;
   for (let u = 12; u <= 20; u += 1) put(u, 7, '#3a2a3a');                                         // 난간
-  for (let u = 14; u <= 18; u += 1) put(u, 6, u === 14 || u === 18 ? '#3a2a3a' : '#ffe9a8');      // 불빛 방
-  for (let u = 14; u <= 18; u += 1) put(u, 5, u === 14 || u === 18 ? '#3a2a3a' : '#fff4d0');
-  for (let u = 14; u <= 18; u += 1) put(u, 4, '#a83a30');                                         // 빨간 지붕
+  for (let u = 14; u <= 18; u += 1) {
+    const frame = u === 14 || u === 18;
+    put(u, 6, frame ? '#3a2a3a' : lampOn ? '#ffe9a8' : '#a8c8d8', frame || !lampOn ? 'thing' : 'glow');
+    put(u, 5, frame ? '#3a2a3a' : lampOn ? '#fff4d0' : '#c8e0ec', frame || !lampOn ? 'thing' : 'glow');
+    put(u, 4, '#a83a30');                                                                          // 빨간 지붕
+  }
   for (let u = 15; u <= 17; u += 1) put(u, 3, '#a83a30');
   put(16, 2, '#7a2a24');
   const lamp = { u: 16, v: 5 };
 
-  // 6. 물 위 오두막으로 이어지는 나무 다리 (기둥 그림자가 물에 비쳐요) + 모래사장에서 나가는 다리
+  // 7. 물 위 오두막으로 이어지는 나무 다리 (기둥 그림자가 물에 비쳐요) + 모래사장에서 나가는 다리
   for (let u = 46; u <= 152; u += 1) { put(u, 52, '#c08a56'); put(u, 53, '#7a4e2c'); }
   for (let u = 47; u <= 152; u += 7) {
     for (let v = 54; v <= 56; v += 1) put(u, v, '#5a3a22');
@@ -1490,15 +1616,17 @@ function costaScene() {
     for (let u = 98; u <= 101; u += 1) put(u, v, u === 101 ? '#7a4e2c' : v % 2 ? '#b07a4a' : '#c08a56');
   }
 
-  // 7. 물 위 오두막 (크림색 벽 · 볏짚 지붕 · 따뜻한 창 불빛)
+  // 8. 물 위 오두막 (크림색 벽 · 볏짚 지붕 · 창: 낮엔 하늘이 비친 유리, 그 밖엔 따뜻한 불빛)
   const windows = [];
+  const lit = time !== 'day';
   COSTA_HUTS.forEach((cx) => {
     for (let v = 45; v <= 51; v += 1) {
       for (let u = cx - 6; u <= cx + 6; u += 1) put(u, v, u > cx + 3 ? '#cdb894' : '#ecdcb8');
     }
     for (let v = 47; v <= 51; v += 1) { put(cx - 1, v, '#5a3a22'); put(cx, v, '#5a3a22'); }    // 문
     [[cx - 4, 46], [cx - 3, 46], [cx + 3, 46], [cx + 4, 46]].forEach(([u, v]) => {
-      put(u, v, '#ffd27a'); put(u, v + 1, '#f0b860');
+      put(u, v, lit ? '#ffd27a' : '#9cc4dc', lit ? 'glow' : 'thing');
+      put(u, v + 1, lit ? '#f0b860' : '#7aa8c4', lit ? 'glow' : 'thing');
       windows.push([u, v]);
     });
     for (let r = 0; r <= 6; r += 1) {                                                             // 볏짚 지붕
@@ -1512,7 +1640,7 @@ function costaScene() {
     }
   });
 
-  // 8. 물가의 회색 바위
+  // 9. 물가의 회색 바위
   [[154, 63, 6, 3], [163, 64.5, 4, 2.2], [50, 60, 3, 1.8]].forEach(([cu, cv, rx, ry]) => {
     for (let v = Math.floor(cv - ry); v <= Math.ceil(cv + ry); v += 1) {
       for (let u = Math.floor(cu - rx); u <= Math.ceil(cu + rx); u += 1) {
@@ -1523,7 +1651,7 @@ function costaScene() {
     }
   });
 
-  // 9. 빨간 꽃(히비스커스)이 핀 열대 덤불 (양쪽 모래사장 가장자리)
+  // 10. 빨간 꽃(히비스커스)이 핀 열대 덤불 (양쪽 모래사장 가장자리)
   const bush = (u, uu) => {
     const top = 60 + Math.round(uu * 0.3 + 1.5 * Math.sin(uu * 0.7));
     const bottom = 74 - Math.round(uu * 0.25);
@@ -1539,7 +1667,7 @@ function costaScene() {
   for (let u = 0; u <= 28; u += 1) bush(u, u);
   for (let u = W - 22; u < W; u += 1) bush(u, W - 1 - u);
 
-  // 10. 야자수 (노을을 등져서 잎이 짙어요). size: 1이면 앞쪽 큰 나무, 작으면 멀리 있는 나무
+  // 11. 야자수. size: 1이면 앞쪽 큰 나무, 작으면 멀리 있는 나무
   const palm = (bu, bv, tu, tv, bow, size) => {
     let last = null;
     const steps = Math.round(Math.abs(bv - tv) * 1.5);
@@ -1567,7 +1695,7 @@ function costaScene() {
         put(u, v, '#24502e');
         put(u, v + 1, k % 2 ? '#3a6e3c' : '#1c3e24');
         if (size >= 0.7 && f < 0.6) put(u, v + 2, '#1c3e24');
-        if (k % 2 === 0 && f < 0.9) put(u, v - 1, '#7aa85a');                                    // 잎 끝에 비친 노을빛
+        if (k % 2 === 0 && f < 0.9) put(u, v - 1, '#7aa85a');                                    // 잎 끝에 비친 햇빛
       }
     });
     if (size >= 0.7) {
@@ -1580,7 +1708,7 @@ function costaScene() {
   const leftCrown = palm(10, 86, 26, 22, -4, 1);
   const rightCrown = palm(178, 88, 162, 24, 4, 1);
 
-  // 11. 여름 축제 줄 전구 (두 야자수 사이에 늘어져요)
+  // 12. 여름 축제 줄 전구 (두 야자수 사이에 늘어져요)
   const lamps = [];
   const [au, av] = leftCrown;
   const [bu2, bv2] = rightCrown;
@@ -1591,31 +1719,66 @@ function costaScene() {
     put(u, v, '#4a3040');
     if ((u - au) % 6 === 0) {
       const c = lampColors[((u - au) / 6) % lampColors.length];
-      put(u, v + 1, c);
-      put(u, v + 2, shade(hexRGB(c), 0.75));
+      put(u, v + 1, c, 'glow');
+      put(u, v + 2, shade(hexRGB(c), 0.75), 'glow');
       lamps.push([u, v + 1, c]);
     }
   }
 
-  costaCache = { W, H, px, kind, lamp, windows, lamps };
-  return costaCache;
+  // 13. 시간대의 빛을 풍경 · 모래에 씌워요 (하늘 · 바다 · 해 · 불빛 칸은 그대로)
+  if (T.light) {
+    for (let i = 0; i < px.length; i += 1) {
+      if (kind[i] === 'thing') px[i] = costaLit(T, px[i]);
+      else if (kind[i] === 'sand') px[i] = costaLit(T, px[i], T.sandLight || T.light);
+    }
+  }
+
+  costaCache[time] = { W, H, px, kind, lamp, windows, lamps, stars, orb, T, time };
+  return costaCache[time];
 }
 
 // 코스타 델 솔의 움직이는 부분
-function drawCostaLive(d, t) {
-  const sc = costaScene();
+function drawCostaLive(d, t, time = costaTime()) {
+  const sc = costaScene(time);
+  const T = sc.T;
+  const night = time === 'night';
   const HZ = COSTA_HORIZON;
   const dot = (u, v, c, kinds) => {
     u = Math.round(u); v = Math.round(v);
     if (u < 0 || u >= sc.W || v < 0 || v >= sc.H) return;
     if (kinds.includes(sc.kind[v * sc.W + u])) d.p(u, v, c);
   };
-  const rgba = (hex, a) => { const [r, g, b] = hexRGB(hex); return `rgba(${r},${g},${b},${a.toFixed(2)})`; };
+  const rgba = (hex, a) => { const [r, g, b] = hexRGB(hex); return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, a)).toFixed(2)})`; };
+
+  // 밤: 별이 하나씩 반짝이고, 가끔 별똥별이 떨어져요
+  if (night) {
+    sc.stars.forEach(([u, v], i) => {
+      const tw = Math.sin(t * 1.7 + i * 2.3);
+      if (tw > 0.9) {
+        d.p(u, v, '#ffffff');
+        [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dx, dy]) => dot(u + dx, v + dy, 'rgba(220,228,255,0.55)', ['sky']));
+      } else if (tw < -0.92) {
+        d.p(u, v, rgba(costaSkyColor(T, u, v), 0.75));   // 잠깐 희미해져요
+      }
+    });
+    const sn = Math.floor(t / 9);
+    const sp = t - sn * 9;
+    if (sp < 0.8) {
+      const su = 60 + roomHash(sn, 21) * 120 - sp * 70;
+      const sv = 3 + roomHash(sn, 22) * 10 + sp * 30;
+      for (let j = 0; j < 7; j += 1) dot(su + j * 1.6, sv - j * 0.7, `rgba(255,255,255,${(0.95 - j * 0.13).toFixed(2)})`, ['sky']);
+    }
+  }
 
   // 여름 축제 불꽃놀이 (하늘에만). 불꽃 여섯 개가 저마다 2.4~4.4초마다 번갈아 올라가서, 늘 두세 개씩 터져 있어요.
   // 모양은 세 가지: 둥근 불꽃 · 두 겹 불꽃(안쪽은 다른 색) · 금빛 실버들(끝이 길게 흘러내려요).
-  // 막 터졌을 땐 바다에 불꽃빛이 살짝 비쳐요. 18초마다 한가운데서 큰 불꽃이 한꺼번에 터지는 마무리도 있어요
+  // 막 터졌을 땐 바다에 불꽃빛이 살짝 비쳐요. 18초마다 한가운데서 큰 불꽃이 한꺼번에 터지는 마무리도 있어요.
+  // 밤엔 불티마다 둘레에 빛이 번져서 더 선명해요
   const FW_COLORS = ['#ffd27a', '#ff8fa0', '#9fe8ff', '#c4a8ff', '#a8ffb0', '#ffb070'];
+  const spark = (u, v, c, a) => {
+    dot(u, v, rgba(c, a), ['sky']);
+    if (night) [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dx, dy]) => dot(u + dx, v + dy, rgba(c, a * 0.32), ['sky']));
+  };
   const burst = (fu, fv, ph, col, type, size, seed) => {
     if (ph < 0) return;
     if (ph < 0.5) {
@@ -1642,18 +1805,19 @@ function drawCostaLive(d, t) {
       const a = (i * 2 * Math.PI) / rays + seed;
       const ca = Math.cos(a);
       const sa = Math.sin(a) * 0.85;
-      dot(fu + ca * r, fv + sa * r + drop, rgba(main, fade), ['sky']);
+      spark(fu + ca * r, fv + sa * r + drop, main, fade);
       dot(fu + ca * (r - 1.5), fv + sa * (r - 1.5) + drop * 0.8, rgba(main, fade * 0.55), ['sky']);
-      if (type === 1) dot(fu + ca * r * 0.5, fv + sa * r * 0.5 + drop, rgba(inner, fade), ['sky']);
+      if (type === 1) spark(fu + ca * r * 0.5, fv + sa * r * 0.5 + drop, inner, fade);
       if (type === 2) {
         for (let j = 1; j <= 3; j += 1) dot(fu + ca * r, fv + sa * r + drop + j * 1.6 * p, rgba('#ffc060', fade * (0.65 - j * 0.15)), ['sky']);
       }
       if (p > 0.45 && (i + Math.floor(t * 8)) % 3 === 0) dot(fu + ca * (r + 1), fv + sa * (r + 1) + drop + 1, rgba('#fff4d0', fade), ['sky']);
     }
-    // 바다에 비친 불꽃빛
+    // 바다에 비친 불꽃빛 (밤엔 더 또렷하게)
     if (p < 0.5) {
-      for (let j = 0; j < 4; j += 1) {
-        dot(fu - 3 + roomHash(seed + j, Math.floor(t * 6)) * 6, HZ + 2 + j * 2, rgba(main, (0.5 - p) * 0.9), ['sea']);
+      const n = night ? 6 : 4;
+      for (let j = 0; j < n; j += 1) {
+        dot(fu - 3 + roomHash(seed + j, Math.floor(t * 6)) * 6, HZ + 2 + j * 2, rgba(main, (0.5 - p) * (night ? 1.4 : 0.9)), ['sea']);
       }
     }
   };
@@ -1681,60 +1845,75 @@ function drawCostaLive(d, t) {
       burst(94 + dx, 10 + (i % 2) * 3, fin - delay, FW_COLORS[(round + i) % FW_COLORS.length], type, 18, seed);
     });
   }
-  // 갈매기 네 마리 (날개를 퍼덕여요)
-  for (let k = 0; k < 4; k += 1) {
-    const gu = ((t * (2.5 + k * 0.8) + k * 53) % (sc.W + 20)) - 10;
-    const gv = 10 + k * 5 + Math.round(Math.sin(t * 1.7 + k) * 1.2);
-    const up = Math.floor(t * 4 + k) % 2;
-    [[-2, up ? -1 : 0], [-1, -1], [0, 0], [1, -1], [2, up ? -1 : 0]].forEach(([dx, dy]) => dot(gu + dx, gv + dy, '#3a2440', ['sky']));
+  // 갈매기 네 마리 (날개를 퍼덕여요). 밤엔 자러 가서 없어요
+  if (T.gull) {
+    for (let k = 0; k < 4; k += 1) {
+      const gu = ((t * (2.5 + k * 0.8) + k * 53) % (sc.W + 20)) - 10;
+      const gv = 10 + k * 5 + Math.round(Math.sin(t * 1.7 + k) * 1.2);
+      const up = Math.floor(t * 4 + k) % 2;
+      [[-2, up ? -1 : 0], [-1, -1], [0, 0], [1, -1], [2, up ? -1 : 0]].forEach(([dx, dy]) => dot(gu + dx, gv + dy, T.gull, ['sky']));
+    }
   }
-  // 수평선 근처를 천천히 지나가는 돛단배 두 척 (오두막 · 바위 뒤로 숨어요)
+  // 수평선 근처를 천천히 지나가는 돛단배 두 척 (오두막 · 바위 뒤로 숨어요). 밤엔 돛대 끝에 등불
   for (let k = 0; k < 2; k += 1) {
     const bu = Math.round(((t * (1.1 + k * 0.5) + k * 90) % (sc.W + 30)) - 15);
     const bv = 47 + k * 2;
-    for (let dx = -2; dx <= 2; dx += 1) dot(bu + dx, bv, '#5a3a22', ['sea']);
-    [[0, -1], [0, -2], [0, -3], [1, -1], [1, -2], [-1, -1]].forEach(([dx, dy]) => dot(bu + dx, bv + dy, dx > 0 ? '#ffd8c0' : '#fff4e0', ['sea', 'sky']));
+    for (let dx = -2; dx <= 2; dx += 1) dot(bu + dx, bv, night ? '#2a2030' : '#5a3a22', ['sea']);
+    [[0, -1], [0, -2], [0, -3], [1, -1], [1, -2], [-1, -1]].forEach(([dx, dy]) => {
+      const sail = night ? (dx > 0 ? '#7a80a0' : '#9aa0c0') : dx > 0 ? '#ffd8c0' : '#fff4e0';
+      dot(bu + dx, bv + dy, sail, ['sea', 'sky']);
+    });
+    if (night) dot(bu, bv - 4, '#ffd27a', ['sea', 'sky']);
   }
-  // 바다 반짝임 + 물에 비친 해가 일렁여요
+  // 바다 반짝임 (낮엔 더 많이, 밤엔 은빛으로 조금)
   const tick = Math.floor(t * 3);
-  for (let i = 0; i < 22; i += 1) dot(roomHash(i, tick) * sc.W, HZ + 2 + roomHash(i + 50, tick) * 19, 'rgba(255,255,255,0.85)', ['sea']);
-  const shim = Math.floor(t * 5);
-  for (let v = HZ + 1; v < COSTA_SHORE; v += 1) {
-    const hw = 2 + (v - HZ) * 0.55;
-    for (let u = Math.round(COSTA_SUN.u - hw); u <= Math.round(COSTA_SUN.u + hw); u += 1) {
-      if (roomHash(u * 7 + v, shim) < 0.2) dot(u, v, '#fff4d0', ['sea']);
+  const glints = time === 'day' ? 32 : night ? 12 : 22;
+  const glint = night ? 'rgba(200,215,255,0.7)' : 'rgba(255,255,255,0.85)';
+  for (let i = 0; i < glints; i += 1) dot(roomHash(i, tick) * sc.W, HZ + 2 + roomHash(i + 50, tick) * 19, glint, ['sea']);
+  // 물에 비친 해 · 달이 일렁여요
+  if (T.reflect) {
+    const shim = Math.floor(t * 5);
+    for (let v = HZ + 1; v < COSTA_SHORE; v += 1) {
+      const hw = T.moon ? 1 + (v - HZ) * 0.3 : 2 + (v - HZ) * 0.55;
+      for (let u = Math.round(sc.orb.u - hw); u <= Math.round(sc.orb.u + hw); u += 1) {
+        if (roomHash(u * 7 + v, shim) < 0.2) dot(u, v, night ? '#e8eeff' : '#fff4d0', ['sea']);
+      }
     }
   }
   // 모래사장으로 밀려왔다 빠지는 물거품
   const wave = Math.sin(t * 1.3);
+  const foam = night ? 'rgba(220,228,255,0.75)' : '#ffffff';
+  const foam2 = night ? 'rgba(220,228,255,0.3)' : 'rgba(255,255,255,0.45)';
   for (let u = 0; u < sc.W; u += 1) {
     const fv = COSTA_SHORE - 1 + Math.round(wave * 1.3 + Math.sin(u * 0.3 + t) * 0.6);
-    dot(u, fv, '#ffffff', ['sea', 'sand']);
-    dot(u, fv + 1, 'rgba(255,255,255,0.45)', ['sea', 'sand']);
+    dot(u, fv, foam, ['sea', 'sand']);
+    dot(u, fv + 1, foam2, ['sea', 'sand']);
   }
-  // 등대 불빛 (깜빡이면서 양옆으로 빛줄기)
-  if (Math.floor(t * 1.5) % 2 === 0) {
+  // 등대 불빛 (깜빡이면서 양옆으로 빛줄기, 밤엔 더 길고 밝게. 낮엔 꺼져 있어요)
+  if (T.beam && Math.floor(t * 1.5) % 2 === 0) {
     d.p(sc.lamp.u, sc.lamp.v, '#ffffff');
-    for (let i = 1; i <= 10; i += 1) {
-      const a = (0.6 - i * 0.055).toFixed(2);
+    const len = night ? 16 : 10;
+    for (let i = 1; i <= len; i += 1) {
+      const a = (T.beam * (1 - i / (len + 1))).toFixed(2);
       dot(sc.lamp.u - 3 - i, sc.lamp.v, `rgba(255,241,168,${a})`, ['sky']);
       dot(sc.lamp.u + 3 + i, sc.lamp.v, `rgba(255,241,168,${a})`, ['sky']);
     }
   }
-  // 오두막 창 불빛이 살짝 일렁이고, 줄 전구가 하나씩 반짝여요
-  sc.windows.forEach(([u, v], i) => { if (Math.sin(t * 3 + i * 1.7) > 0.6) d.p(u, v, '#fff1c0'); });
+  // 오두막 창 불빛이 살짝 일렁이고 (낮엔 불이 꺼져 있어요), 줄 전구가 하나씩 반짝여요
+  if (time !== 'day') sc.windows.forEach(([u, v], i) => { if (Math.sin(t * 3 + i * 1.7) > 0.6) d.p(u, v, '#fff1c0'); });
   sc.lamps.forEach(([u, v, c], i) => {
     if (Math.sin(t * 2.2 + i * 0.9) > 0.55) {
       d.p(u, v, '#ffffff');
-      d.p(u - 1, v, rgba(c, 0.5)); d.p(u + 1, v, rgba(c, 0.5));
+      d.p(u - 1, v, rgba(c, night ? 0.75 : 0.5)); d.p(u + 1, v, rgba(c, night ? 0.75 : 0.5));
     }
   });
 }
 
 // 코스타 델 솔은 방이 아니라 바닷가: 벽 · 천장 · 모서리 선 없이 풍경을 통째로 깔아요.
 // 바닥을 "흰 모래"로 두면 모래사장 그대로, 다른 바닥을 고르면 그 바닥을 모래 위에 놓인 단(데크)처럼 깔아요
-function paintBeachBase(floor) {
-  const sc = costaScene();
+// (단에도 시간대의 빛을 씌워서 밤엔 같이 어두워져요)
+function paintBeachBase(floor, time = costaTime()) {
+  const sc = costaScene(time);
   const canvas = document.createElement('canvas');
   canvas.width = ROOM_W;
   canvas.height = ROOM_H;
@@ -1746,7 +1925,7 @@ function paintBeachBase(floor) {
     for (let x = 0; x < ROOM_W; x += 1) {
       let c = sc.px[y * ROOM_W + x];
       if (deck && y >= FLOOR_TOP) {
-        if (x >= L && x <= R) c = floorColor(floor, x, y);
+        if (x >= L && x <= R) c = costaLit(sc.T, floorColor(floor, x, y));
         else if (x === L - 1 || x === R + 1) c = shade(c, 0.78);                                  // 단 옆 그림자
       }
       const i = (y * ROOM_W + x) * 4;
@@ -1756,7 +1935,8 @@ function paintBeachBase(floor) {
   g.putImageData(img, 0, 0);
   if (deck) {
     const d = roomPen(g);
-    const edge = floor === 'deck' ? '#5a3a22' : RC.pink;
+    const [er, eg, eb] = costaLit(sc.T, hexRGB(floor === 'deck' ? '#5a3a22' : RC.pink));
+    const edge = `rgb(${er},${eg},${eb})`;
     const [L0, R0] = floorSpan(FLOOR_TOP);
     d.r(L0, FLOOR_TOP, R0 - L0 + 1, 1, edge);
     for (let y = FLOOR_TOP; y < ROOM_H; y += 1) {
@@ -1978,8 +2158,8 @@ function floorColor(style, x, y) {
 }
 
 // 벽 · 바닥 · 천장을 한 번 그려 둬요 (벽지나 바닥을 바꿀 때만 다시 그려요)
-function paintRoomBase(wall, floor) {
-  if (wall === 'costa') return paintBeachBase(floor);  // 바닷가는 방이 아니라서 벽 · 천장 없이 풍경 한 장
+function paintRoomBase(wall, floor, sky = costaTime()) {
+  if (wall === 'costa') return paintBeachBase(floor, sky);  // 바닷가는 방이 아니라서 벽 · 천장 없이 풍경 한 장 (sky: 시간대)
   const canvas = document.createElement('canvas');
   canvas.width = ROOM_W;
   canvas.height = ROOM_H;
@@ -2128,9 +2308,11 @@ function roomItemsInOrder() {
 
 function drawRoom(t) {
   const st = roomState();
-  const key = `${st.wall}/${st.floor}`;
+  // 바닷가는 시간대(일출 · 낮 · 일몰 · 밤)가 바뀌면 바탕을 새로 그려요
+  const sky = st.wall === 'costa' ? costaTime() : '';
+  const key = `${st.wall}/${st.floor}/${sky}`;
   if (room.baseKey !== key) {
-    room.base = paintRoomBase(st.wall, st.floor);
+    room.base = paintRoomBase(st.wall, st.floor, sky);
     room.baseKey = key;
   }
   const g = room.sctx;
@@ -2153,7 +2335,7 @@ function drawRoom(t) {
   } else if (st.wall === 'arcadion') {
     drawArcadionLive(d, t);
   } else if (st.wall === 'costa') {
-    drawCostaLive(d, t);
+    drawCostaLive(d, t, sky);
   }
 
   // 작은 캔버스에 지금까지 그린 것을 화면 캔버스로 정수 배 키워서 옮기고, 작은 캔버스는 비워요.

@@ -5786,7 +5786,7 @@ async function renderClicker() {
   const stage = $('clicker-stage');
   toy.querySelector('img')?.remove();
   stage.style.removeProperty('--ratio');
-  $('clicker-default').style.display = url ? 'none' : '';
+  $('clicker-empty').hidden = Boolean(id);  // 아직 이미지가 없으면 꾸미기 모드에서 "이미지를 등록해 주세요"
   if (url) {
     const img = el('img', 'clicker-img');
     // 그림 칸을 그림 비율에 맞춰요 (하얀 바탕 칸이 그림에 딱 맞게 줄어들어요)
@@ -5800,7 +5800,6 @@ async function renderClicker() {
     img.draggable = false;
     toy.append(img);
   }
-  $('clicker-photo-remove').hidden = !id;
   renderClickerSounds();
   updateClickCount();
 }
@@ -5831,14 +5830,6 @@ $('clicker-photo-input').addEventListener('change', async (event) => {
   } catch (error) {
     $('save-status').textContent = error.message;
   }
-});
-
-armButton($('clicker-photo-remove'), '정말?', async () => {
-  if (!state.clicker.image) return;
-  const old = state.clicker.image;
-  state.clicker.image = null;
-  if (await saveNow('clicker')) Store.removePhoto(old);
-  renderClicker();
 });
 
 

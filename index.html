@@ -382,22 +382,14 @@
       </div>
       <div class="mini-body clicker-body">
         <button class="clicker-stage" id="clicker-stage" type="button" aria-label="꾹 눌러 보세요">
+          <!-- 주인이 등록한 이미지가 여기 들어가요 (기본 그림은 없어요) -->
           <span class="clicker-toy" id="clicker-toy">
-            <!-- 사진이 없을 때 보이는 기본 말랑이 (픽셀 그림) -->
-            <svg class="clicker-default" id="clicker-default" viewBox="0 0 16 13" shape-rendering="crispEdges" aria-hidden="true">
-              <path fill="#5a3dbf" d="M5 0h6v1H5zM3 1h10v1H3zM2 2h12v1H2zM1 3h14v2H1zM0 5h16v6H0zM1 11h14v1H1zM2 12h12v1H2z"/>
-              <path fill="#d9ccff" d="M5 1h6v1H5zM3 2h10v1H3zM2 3h12v2H2zM1 5h14v6H1zM2 11h12v1H2z"/>
-              <path fill="#b49cf5" d="M1 10h14v1H1zM2 11h12v1H2z"/>
-              <path fill="#fff" d="M5 2h2v1H5zM3 3h1v2H3z"/>
-              <path fill="#2d3b4a" d="M5 6h1v2H5zM10 6h1v2H10zM7 8h2v1H7z"/>
-              <path fill="#ff9ecb" d="M3 8h2v1H3zM11 8h2v1H11z"/>
-            </svg>
+            <span class="clicker-empty" id="clicker-empty" hidden>이미지를 등록해 주세요</span>
           </span>
         </button>
         <div class="clicker-sounds" id="clicker-sounds" role="group" aria-label="효과음 고르기"></div>
         <div class="owner-only photo-tools">
-          <button class="mini-btn" type="button" id="clicker-photo-btn">사진 바꾸기</button>
-          <button class="mini-btn danger" type="button" id="clicker-photo-remove">기본 말랑이로</button>
+          <button class="mini-btn" type="button" id="clicker-photo-btn">이미지 등록</button>
           <input type="file" id="clicker-photo-input" accept="image/*" hidden>
         </div>
         <p class="clicker-tip owner-only">배경이 투명한 PNG를 올리면 제일 귀여워요. 고른 효과음은 손님에게 처음 들리는 소리가 돼요.</p>
