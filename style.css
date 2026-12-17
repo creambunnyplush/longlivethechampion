@@ -2105,6 +2105,71 @@ button.ns-photo { cursor: zoom-in; }
 
 .gb-locked { color: var(--muted); }
 
+/* 게시판 비밀글 (비밀번호로 잠근 글) */
+.post-lock { display: inline-flex; flex: none; color: var(--purple); }
+.post-lock svg { display: block; }
+
+.post-unlock {
+  margin: 4px 0 14px;
+  padding: 16px 12px;
+  text-align: center;
+  background: var(--purple-soft);
+  border: 1px dashed var(--purple-line);
+}
+
+.post-unlock-msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 10px;
+  font-size: 11px;
+  color: var(--purple-deep);
+}
+
+.post-unlock-msg svg { display: block; flex: none; color: var(--purple); }
+
+.post-unlock-row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.post-unlock-row .edit-input { width: min(200px, 100%); background: #fff; }
+
+.post-unlock-status {
+  min-height: 1.4em;
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--purple-deep);
+}
+
+.post-secret { margin: 10px 0 2px; }
+.post-secret[hidden] { display: none; }
+
+.post-secret-pw {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.post-secret-pw[hidden] { display: none; }
+.post-secret-pw .edit-input { width: min(220px, 100%); }
+
+.post-secret-note {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.post-secret-status {
+  min-height: 1.2em;
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--purple-deep);
+}
+
 /* 댓글 (방명록 · 사진 · 게시판 글) */
 .gb-entry .comments { padding: 0 12px 8px; }
 .gb-entry .comments:empty { display: none; }

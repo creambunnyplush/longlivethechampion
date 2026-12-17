@@ -3471,6 +3471,116 @@ function renderNsTalk() {
 
 /* ---------- 11. 게시판 (카테고리별 글) ---------- */
 
+/* --- 게시판 비밀글 (비밀번호로 잠그기) ---
+   · 비밀글은 본문을 비밀번호로 암호화해서 저장해요 (비밀번호 → PBKDF2로 열쇠를 만들고, AES-GCM으로 잠가요).
+     저장소에는 알아볼 수 없는 글자만 남아서, 비밀번호를 모르면 손님도 · 저장소를 직접 들여다봐도 못 읽어요.
+   · 비밀번호는 어디에도 저장하지 않아요. 그래서 잊어버리면 주인장도 본문을 되살릴 수 없어요.
+   · 제목 · 카테고리 · 날짜는 목록에 그대로 보여요.
+   · 비밀글에는 댓글을 달지 않아요 (댓글은 누구나 읽을 수 있어서 비밀이 새어 나가요). */
+const PostLock = (() => {
+  const ITERATIONS = 250000;
+  const MIN_LENGTH = 4;
+  const enc = new TextEncoder();
+  const toB64 = (buf) => {
+    const bytes = new Uint8Array(buf);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+  async function keyFrom(password, salt, iterations) {
+    const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, base,
+      { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'],
+    );
+  }
+
+  // { body, format } → 잠긴 상자 { v, iter, salt, iv, data }
+  async function lock(content, password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await keyFrom(password, salt, ITERATIONS);
+    const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(content)));
+    return { v: 1, iter: ITERATIONS, salt: toB64(salt), iv: toB64(iv), data: toB64(data) };
+  }
+
+  // 잠긴 상자 → { body, format } (비밀번호가 틀리면 null)
+  async function unlock(box, password) {
+    try {
+      const key = await keyFrom(password, fromB64(box.salt), Number(box.iter) || ITERATIONS);
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(box.iv) }, key, fromB64(box.data));
+      const content = JSON.parse(new TextDecoder().decode(plain));
+      return { body: String(content.body ?? ''), format: content.format };
+    } catch {
+      return null;
+    }
+  }
+
+  // 암호화 기능이 있는 브라우저인지 (https 주소에서만 돼요)
+  const supported = () => Boolean(window.crypto?.subtle);
+
+  return { lock, unlock, supported, MIN_LENGTH };
+})();
+
+// 이번에 비밀번호로 연 비밀글 (글 id → { body, format, password }). 새로고침하면 다시 잠겨요
+const openedPosts = new Map();
+
+// 비밀글인지 (잠긴 상자가 있는지)
+const isLockedPost = (post) => Boolean(post?.lock && typeof post.lock.data === 'string');
+
+// 자물쇠 아이콘 (게시판 목록에서 제목 앞에)
+function postLockIcon() {
+  const icon = el('span', 'post-lock');
+  icon.append(pixelIcon('lock'));
+  icon.setAttribute('role', 'img');
+  icon.setAttribute('aria-label', '비밀글');
+  return icon;
+}
+
+// 비밀글 보기: 비밀번호를 넣는 칸
+function makeUnlockBox(post) {
+  const form = el('form', 'post-unlock');
+  const msg = el('p', 'post-unlock-msg');
+  msg.append(pixelIcon('lock'), el('span', '', '비밀번호를 아는 사람만 볼 수 있는 비밀글이에요.'));
+  const status = el('p', 'post-unlock-status');
+  status.setAttribute('role', 'status');
+  if (!PostLock.supported()) {
+    status.textContent = '이 브라우저에서는 비밀글을 열 수 없어요.';
+    form.append(msg, status);
+    return form;
+  }
+  const pw = el('input', 'edit-input');
+  pw.type = 'password';
+  pw.placeholder = '비밀번호';
+  pw.autocomplete = 'off';
+  pw.required = true;
+  pw.setAttribute('aria-label', '비밀글 비밀번호');
+  const open = el('button', 'btn', '열기');
+  open.type = 'submit';
+  const row = el('div', 'post-unlock-row');
+  row.append(pw, open);
+  form.append(msg, row, status);
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!pw.value || open.disabled) return;
+    open.disabled = true;
+    status.textContent = '여는 중…';
+    const content = await PostLock.unlock(post.lock, pw.value);
+    open.disabled = false;
+    if (!content) {
+      status.textContent = '비밀번호가 맞지 않아요.';
+      pw.select();
+      return;
+    }
+    openedPosts.set(post.id, { ...content, password: pw.value });
+    renderBoard();
+  });
+  return form;
+}
+
 function catExists(id) {
   return state.board.cats.some((c) => c.id === id);
 }
@@ -3488,6 +3598,9 @@ function renderBoard() {
   if (canWrite() && catManagerOpen) manager.append(makeCatManager());
 
   const view = $('board-view');
+  // 잠긴 비밀글은 비밀번호로 먼저 열어야 고칠 수 있어요
+  const editing = boardView.mode === 'write' && boardView.id ? state.board.posts.find((p) => p.id === boardView.id) : null;
+  if (editing && isLockedPost(editing) && !openedPosts.has(editing.id)) boardView = { mode: 'read', id: editing.id };
   if (boardView.mode === 'write' && canWrite()) {
     // 같은 글을 쓰는 중이면 쓰던 칸을 그대로 다시 붙여요
     const key = String(boardView.id ?? 'new');
@@ -3622,11 +3735,9 @@ function makePostList() {
   posts.slice(range.start, range.end).forEach((post, i) => {
     const index = range.start + i;
     const li = el('li');
-    li.append(
-      el('span', 'post-no', String(posts.length - index)),
-      el('span', 'tag', catName(post.catId)),
-      routeLink(`board/${post.id}`, 'post-title', post.title || '(제목 없음)'),
-    );
+    li.append(el('span', 'post-no', String(posts.length - index)), el('span', 'tag', catName(post.catId)));
+    if (isLockedPost(post)) li.append(postLockIcon());
+    li.append(routeLink(`board/${post.id}`, 'post-title', post.title || '(제목 없음)'));
     const n = commentCount(`post:${post.id}`);
     if (n) li.append(el('span', newCommentsOn(`post:${post.id}`) ? 'comment-cnt is-new' : 'comment-cnt', `[${n}]`));
     if (isFresh(post.createdAt)) li.append(freshBadge());
@@ -3647,13 +3758,14 @@ function makePostView(id) {
     return makePostList();
   }
 
-  const article = el('article', 'post-view');
+  const locked = isLockedPost(post);
+  const opened = locked ? openedPosts.get(post.id) : null;
+
+  const article = el('article', locked ? 'post-view is-secret' : 'post-view');
   const head = el('div', 'post-head');
-  head.append(
-    el('span', 'tag', catName(post.catId)),
-    el('h3', 'post-view-title', post.title || '(제목 없음)'),
-    el('span', 'post-date', formatDateTime(post.createdAt)),
-  );
+  head.append(el('span', 'tag', catName(post.catId)), el('h3', 'post-view-title', post.title || '(제목 없음)'));
+  if (locked) head.append(lockBadge());
+  head.append(el('span', 'post-date', formatDateTime(post.createdAt)));
 
   const actions = el('div', 'form-actions');
   actions.append(
@@ -3664,23 +3776,40 @@ function makePostView(id) {
     shareButton(() => ({ title: post.title || '게시판 글', route: `board/${post.id}` })),
   );
 
-  if (canWrite()) {
-    actions.append(
-      button('수정', 'mini-btn', () => {
-        boardView = { mode: 'write', id: post.id };
-        renderBoard();
-      }),
-      confirmButton('삭제', 'mini-btn danger', '정말 삭제?', () => {
-        state.board.posts = state.board.posts.filter((p) => p.id !== post.id);
-        saveNow('board').then((ok) => { if (ok) forgetComments(`post:${post.id}`); });
-        boardView = { mode: 'list' };
-        renderBoard();
-        renderNews();
-      }),
-    );
+  // 연 비밀글은 다시 잠글 수 있어요 (이 화면에서만 닫혀요)
+  if (opened) {
+    actions.append(button('다시 잠그기', 'mini-btn', () => {
+      openedPosts.delete(post.id);
+      renderBoard();
+    }));
   }
 
-  article.append(head, renderPostBody(post), actions, commentSection(`post:${post.id}`, { title: 'COMMENT' }));
+  if (canWrite()) {
+    // 잠긴 비밀글은 비밀번호로 연 다음에 고칠 수 있어요. 지우기는 비밀번호를 잊었을 때도 돼요
+    if (!locked || opened) {
+      actions.append(button('수정', 'mini-btn', () => {
+        boardView = { mode: 'write', id: post.id };
+        renderBoard();
+      }));
+    }
+    actions.append(confirmButton('삭제', 'mini-btn danger', '정말 삭제?', () => {
+      state.board.posts = state.board.posts.filter((p) => p.id !== post.id);
+      openedPosts.delete(post.id);
+      saveNow('board').then((ok) => { if (ok) forgetComments(`post:${post.id}`); });
+      boardView = { mode: 'list' };
+      renderBoard();
+      renderNews();
+    }));
+  }
+
+  if (locked && !opened) {
+    article.append(head, makeUnlockBox(post), actions);
+    return article;
+  }
+  const shown = opened ? { ...post, body: opened.body, format: opened.format } : post;
+  article.append(head, renderPostBody(shown), actions);
+  // 비밀글에는 댓글을 달지 않아요 (댓글은 누구나 읽을 수 있어서)
+  if (!locked) article.append(commentSection(`post:${post.id}`, { title: 'COMMENT' }));
   return article;
 }
 
@@ -3702,7 +3831,35 @@ function makePostForm(id) {
   const title = textInput(existing?.title || '', '제목', () => {});
   title.required = true;
   title.maxLength = 100;
-  const editor = bodyEditor(existing);
+  // 비밀글을 고칠 때는 비밀번호로 연 본문을 칸에 넣어요
+  const opened = existing && isLockedPost(existing) ? openedPosts.get(existing.id) : null;
+  const editor = bodyEditor(opened ? { ...existing, body: opened.body, format: opened.format } : existing);
+
+  // 비밀글 칸: 체크하면 비밀번호 칸이 나와요
+  const secretBox = el('div', 'post-secret');
+  const secretLabel = el('label', 'gb-secret');
+  const secret = el('input');
+  secret.type = 'checkbox';
+  secret.checked = Boolean(opened);
+  secretLabel.append(secret, pixelIcon('lock'), el('span', '', '비밀글로 쓰기 (비밀번호를 아는 사람만 볼 수 있어요)'));
+  const pw = el('input', 'edit-input');
+  pw.type = 'password';
+  pw.placeholder = `비밀번호 (${PostLock.MIN_LENGTH}자 이상)`;
+  pw.autocomplete = 'new-password';
+  pw.value = opened?.password || '';
+  pw.setAttribute('aria-label', '비밀글 비밀번호');
+  const pwRow = el('div', 'post-secret-pw');
+  pwRow.append(pw, el('p', 'post-secret-note',
+    '본문을 이 비밀번호로 잠가서 저장해요. 비밀번호는 어디에도 남지 않아서, 잊어버리면 주인장도 열 수 없어요. 제목은 목록에 그대로 보여요.'));
+  pwRow.hidden = !secret.checked;
+  secret.addEventListener('change', () => {
+    pwRow.hidden = !secret.checked;
+    if (secret.checked) pw.focus();
+  });
+  secretBox.append(secretLabel, pwRow);
+  secretBox.hidden = !PostLock.supported();
+  const status = el('p', 'post-secret-status');
+  status.setAttribute('role', 'status');
 
   const actions = el('div', 'form-actions');
   const submit = el('button', 'btn', existing ? '수정하기' : '올리기');
@@ -3715,19 +3872,42 @@ function makePostForm(id) {
     submit,
   );
 
-  form.append(field('카테고리', cat), field('제목', title), editor.element, actions);
+  form.append(field('카테고리', cat), field('제목', title), editor.element, secretBox, status, actions);
 
-  form.addEventListener('submit', (event) => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const data = { catId: cat.value || null, title: title.value.trim(), body: editor.value(), format: editor.format() };
+    if (submit.disabled) return;
+    const content = { body: editor.value(), format: editor.format() };
+    const data = { catId: cat.value || null, title: title.value.trim() };
+    const wantLock = secret.checked && PostLock.supported();
+    if (wantLock && pw.value.length < PostLock.MIN_LENGTH) {
+      status.textContent = `비밀번호를 ${PostLock.MIN_LENGTH}자 이상 적어 주세요.`;
+      pw.focus();
+      return;
+    }
+    if (wantLock) {
+      // 본문은 잠긴 상자에만 넣고, 바깥 본문 칸은 비워요
+      submit.disabled = true;
+      status.textContent = '비밀번호로 잠그는 중…';
+      data.lock = await PostLock.lock(content, pw.value);
+      data.body = '';
+      data.format = 'rich';
+      submit.disabled = false;
+    } else {
+      Object.assign(data, content);
+    }
     let postId;
     if (existing) {
+      if (!wantLock) delete existing.lock;
       Object.assign(existing, data, { updatedAt: new Date().toISOString() });
       postId = existing.id;
     } else {
       postId = uid();
       state.board.posts.push({ id: postId, createdAt: new Date().toISOString(), ...data });
     }
+    // 방금 쓴 사람은 비밀번호를 다시 안 넣어도 바로 볼 수 있게 열어 둬요
+    if (wantLock) openedPosts.set(postId, { ...content, password: pw.value });
+    else openedPosts.delete(postId);
     saveNow('board');
     boardView = { mode: 'read', id: postId };
     renderBoard();
