@@ -46,7 +46,8 @@ const DEFAULTS = {
       createdAt: '2026-12-14T09:00:00.000Z',
     },
   ],
-  photos: [],
+  photos: [],      // 사진 { id, thumb, caption, catId, createdAt }
+  photoCats: { cats: [], main: null },  // 사진첩 카테고리 [{ id, name }], main: 맨 앞에 띄울 메인 카테고리 id
   board: {
     cats: [{ id: 'cat-1', name: '자유' }],
     posts: [
@@ -87,6 +88,8 @@ let postForm = null;       // 쓰던 게시판 글 칸 (위와 같아요)
 let boardFilter = 'all';   // 게시판: 지금 고른 카테고리
 let boardView = { mode: 'list' };  // 게시판: list(목록) / read(글 보기) / write(글쓰기)
 let catManagerOpen = false;
+let photoFilter = 'all';   // 사진첩: 지금 고른 카테고리 (all · none · 카테고리 id)
+let photoCatManagerOpen = false;
 
 
 /* ---------- 1. 작은 도우미 함수들 ---------- */
@@ -2072,15 +2075,194 @@ armButton($('profile-photo-remove'), '정말 지울까요?', async () => {
 });
 
 
-/* ---------- 9. 사진첩 ---------- */
+/* ---------- 9. 사진첩 ----------
+   · 카테고리: 게시판처럼 사진도 카테고리로 나눠 볼 수 있어요 (주인은 "⚙ 카테고리 관리"에서 만들고 고쳐요).
+   · 메인 카테고리(★): 하나를 메인으로 정하면, 그 카테고리 사진이 늘 맨 앞에 와요
+     ("전체" 목록 · 홈의 사진 4장 · 사진 넘겨 보기 모두). 나머지 사진은 원래 순서 그대로 뒤에 와요. */
 
 let galleryRender = 0;  // 사진첩을 여러 번 연달아 그릴 때, 마지막 것만 화면에 남겨요
+
+// 저장된 사진첩 카테고리를 바르게 맞춰요 (망가진 데이터 · 지워진 메인 대비)
+function normalizePhotoCats() {
+  const pc = state.photoCats;
+  if (!Array.isArray(pc.cats)) pc.cats = [];
+  pc.cats = pc.cats.filter((c) => c && typeof c.id === 'string');
+  pc.cats.forEach((c) => { if (typeof c.name !== 'string') c.name = ''; });
+  if (!pc.cats.some((c) => c.id === pc.main)) pc.main = null;
+}
+
+const photoCatExists = (id) => state.photoCats.cats.some((c) => c.id === id);
+const photoCatName = (id) => state.photoCats.cats.find((c) => c.id === id)?.name || '분류 없음';
+const isMainPhoto = (photo) => Boolean(state.photoCats.main) && photo.catId === state.photoCats.main;
+
+// 보여 줄 순서: 메인 카테고리 사진 먼저, 그다음 나머지 (각각은 원래 순서 그대로)
+function orderedPhotos() {
+  const main = state.photos.filter(isMainPhoto);
+  return main.length ? [...main, ...state.photos.filter((p) => !isMainPhoto(p))] : [...state.photos];
+}
+
+// 지금 고른 카테고리의 사진 (순서는 위와 같아요)
+function filteredPhotos() {
+  const photos = orderedPhotos();
+  if (photoFilter === 'all') return photos;
+  if (photoFilter === 'none') return photos.filter((p) => !photoCatExists(p.catId));
+  return photos.filter((p) => p.catId === photoFilter);
+}
+
+// 카테고리 버튼 줄 (사진첩)
+function renderPhotoCats() {
+  const bar = $('photo-cats');
+  const manager = $('photo-cat-manager');
+  const { cats, main } = state.photoCats;
+  const photos = state.photos;
+  bar.replaceChildren();
+  manager.replaceChildren();
+
+  // 손님에게는 카테고리가 있을 때만 보여요
+  if (cats.length === 0 && !canWrite()) {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+
+  const chip = (id, name, count) => {
+    const b = button(`${name} (${count})`, id === main ? 'cat-chip is-main' : 'cat-chip', () => {
+      photoFilter = id;
+      delete $('photo-status').dataset.result;
+      renderGallery();
+    });
+    b.setAttribute('aria-pressed', String(photoFilter === id));
+    b.dataset.cat = id;
+    if (id === main) b.title = '메인 카테고리 (사진이 맨 앞에 와요)';
+    return b;
+  };
+
+  bar.append(chip('all', '전체', photos.length));
+  // 메인 카테고리 버튼은 "전체" 바로 다음에
+  const ordered = main ? [...cats.filter((c) => c.id === main), ...cats.filter((c) => c.id !== main)] : cats;
+  ordered.forEach((cat) => {
+    const label = `${cat.id === main ? '★ ' : ''}${cat.name || '(이름 없음)'}`;
+    bar.append(chip(cat.id, label, photos.filter((p) => p.catId === cat.id).length));
+  });
+
+  const uncategorized = photos.filter((p) => !photoCatExists(p.catId)).length;
+  if (uncategorized && cats.length) bar.append(chip('none', '분류 없음', uncategorized));
+
+  if (canWrite()) {
+    bar.append(button(photoCatManagerOpen ? '카테고리 관리 닫기' : '⚙ 카테고리 관리', 'mini-btn', () => {
+      photoCatManagerOpen = !photoCatManagerOpen;
+      renderPhotoCats();
+    }));
+    if (photoCatManagerOpen) manager.append(makePhotoCatManager());
+  }
+}
+
+// 사진첩 카테고리 추가 · 이름 바꾸기 · 순서 · 메인 정하기 · 삭제
+function makePhotoCatManager() {
+  const box = el('div', 'cat-manager');
+  const pc = state.photoCats;
+  const cats = pc.cats;
+  box.append(el('p', 'field-label', '★ 메인으로 정한 카테고리의 사진은 사진첩과 홈에서 늘 맨 앞에 와요. 메인은 하나만 고를 수 있어요.'));
+
+  cats.forEach((cat, index) => {
+    const line = el('div', 'row-edit photo-cat-row');
+
+    const name = textInput(cat.name, '카테고리 이름', (value) => {
+      cat.name = value;
+      saveLater('photoCats');
+      renderPhotoCatChipsOnly();
+    });
+    name.classList.add('row-value');
+    name.maxLength = 20;
+
+    const isMain = pc.main === cat.id;
+    const star = button(isMain ? '★ 메인' : '☆ 메인으로', isMain ? 'mini-btn is-main' : 'mini-btn', async () => {
+      pc.main = isMain ? null : cat.id;
+      await saveNow('photoCats');
+      renderGallery();
+    });
+    star.setAttribute('aria-pressed', String(isMain));
+    star.title = isMain ? '메인에서 빼기' : '이 카테고리 사진을 맨 앞에 띄우기';
+
+    const up = button('▲', 'mini-btn', () => {
+      if (moveItem(cats, index, -1)) { saveNow('photoCats'); renderPhotoCats(); }
+    });
+    up.disabled = index === 0;
+    up.setAttribute('aria-label', '위로 올리기');
+
+    const down = button('▼', 'mini-btn', () => {
+      if (moveItem(cats, index, 1)) { saveNow('photoCats'); renderPhotoCats(); }
+    });
+    down.disabled = index === cats.length - 1;
+    down.setAttribute('aria-label', '아래로 내리기');
+
+    const count = state.photos.filter((p) => p.catId === cat.id).length;
+    const confirmLabel = count ? `정말 삭제? (사진 ${count}장은 "분류 없음"으로)` : '정말 삭제?';
+    const del = confirmButton('삭제', 'mini-btn danger', confirmLabel, async () => {
+      cats.splice(cats.indexOf(cat), 1);
+      if (pc.main === cat.id) pc.main = null;
+      if (photoFilter === cat.id) photoFilter = 'all';
+      // 사진 쪽도 "분류 없음"으로 바꿔요 (사진 목록을 먼저 저장해야, 중간에 실패해도 사진이 사라지지 않아요)
+      const had = state.photos.filter((p) => p.catId === cat.id);
+      had.forEach((p) => { p.catId = null; });
+      if (had.length) await saveNow('photos');
+      await saveNow('photoCats');
+      renderGallery();
+    });
+
+    line.append(name, star, up, down, del);
+    box.append(line);
+  });
+
+  box.append(button('+ 카테고리 추가', 'mini-btn add', async () => {
+    cats.push({ id: uid(), name: '새 카테고리' });
+    await saveNow('photoCats');
+    renderPhotoCats();
+    const inputs = $('photo-cat-manager').querySelectorAll('.row-value');
+    inputs[inputs.length - 1]?.select();
+  }));
+
+  return box;
+}
+
+// 이름을 치는 중에는 관리 상자는 그대로 두고 버튼 줄의 이름만 바꿔요 (치던 칸이 사라지지 않게)
+function renderPhotoCatChipsOnly() {
+  const bar = $('photo-cats');
+  const { cats, main } = state.photoCats;
+  bar.querySelectorAll('.cat-chip').forEach((chip) => {
+    const cat = cats.find((c) => c.id === chip.dataset.cat);
+    if (!cat) return;
+    const count = state.photos.filter((p) => p.catId === cat.id).length;
+    chip.textContent = `${cat.id === main ? '★ ' : ''}${cat.name || '(이름 없음)'} (${count})`;
+  });
+}
+
+// 사진 카드 · 사진 보기에서 카테고리를 고르는 칸 (주인만)
+function photoCatSelect(photo, onChange) {
+  const select = el('select', 'edit-input photo-cat-select');
+  select.setAttribute('aria-label', '사진 카테고리');
+  [{ id: '', name: '분류 없음' }, ...state.photoCats.cats].forEach((c) => {
+    const label = `${c.id && c.id === state.photoCats.main ? '★ ' : ''}${c.name || '(이름 없음)'}`;
+    const option = el('option', '', label);
+    option.value = c.id;
+    select.append(option);
+  });
+  select.value = photoCatExists(photo.catId) ? photo.catId : '';
+  select.addEventListener('change', async () => {
+    photo.catId = select.value || null;
+    await saveNow('photos');
+    onChange?.();
+  });
+  return select;
+}
 
 async function renderGallery() {
   const box = $('gallery');
   const viewBox = $('photo-view');
-  const photos = state.photos;
   const token = ++galleryRender;
+  if (photoFilter !== 'all' && photoFilter !== 'none' && !photoCatExists(photoFilter)) photoFilter = 'all';
+  const photos = filteredPhotos();
+  renderPhotoCats();
 
   // 사진 하나 보기 (…/#album/사진번호) — 꾸미기 모드에서는 목록을 보여 줘요
   if (photoView && !findPhoto(photoView)) photoView = null;
@@ -2096,8 +2278,9 @@ async function renderGallery() {
     return;
   }
 
-  // 손님 화면은 한 쪽에 16장씩 (꾸미기 모드는 순서를 바꿔야 해서 전부 보여요)
-  const range = pageRange('photos', photos.length, editing ? Math.max(1, photos.length) : PER_PAGE.photos);
+  // 손님 화면은 한 쪽에 16장씩 (꾸미기 모드는 순서를 바꿔야 해서 전부 보여요). 쪽 번호는 카테고리마다 따로 기억해요
+  const pageKey = `photos:${photoFilter}`;
+  const range = pageRange(pageKey, photos.length, editing ? Math.max(1, photos.length) : PER_PAGE.photos);
   const shown = editing ? photos : photos.slice(range.start, range.end);
 
   const cards = await Promise.all(shown.map(async (photo, index) => {
@@ -2117,6 +2300,7 @@ async function renderGallery() {
       if (n) cap.append(el('span', newCommentsOn(`photo:${photo.id}`) ? 'comment-cnt is-new' : 'comment-cnt', ` [${n}]`));
       if (isFresh(photo.createdAt)) cap.append(freshBadge());
       card.append(img, cap);
+      if (isMainPhoto(photo) && photoFilter === 'all') card.classList.add('is-main');
       return card;
     }
 
@@ -2126,17 +2310,25 @@ async function renderGallery() {
       saveLater('photos');
     });
 
+    // 화면에서 바로 옆 사진과 자리를 바꿔요 (메인 사진과 나머지 사진 사이는 못 넘어가요)
+    const swapWith = (other) => {
+      const list = state.photos;
+      const a = list.indexOf(photo);
+      const b = list.indexOf(other);
+      if (a < 0 || b < 0) return;
+      [list[a], list[b]] = [list[b], list[a]];
+      saveNow('photos');
+      renderGallery();
+    };
+    const before = photos[index - 1];
+    const after = photos[index + 1];
     const tools = el('div', 'item-tools');
-    const left = button('◀', 'mini-btn', () => {
-      if (moveItem(photos, index, -1)) { saveNow('photos'); renderGallery(); }
-    });
-    left.disabled = index === 0;
+    const left = button('◀', 'mini-btn', () => swapWith(before));
+    left.disabled = !before || isMainPhoto(before) !== isMainPhoto(photo);
     left.setAttribute('aria-label', '앞으로');
 
-    const right = button('▶', 'mini-btn', () => {
-      if (moveItem(photos, index, 1)) { saveNow('photos'); renderGallery(); }
-    });
-    right.disabled = index === photos.length - 1;
+    const right = button('▶', 'mini-btn', () => swapWith(after));
+    right.disabled = !after || isMainPhoto(after) !== isMainPhoto(photo);
     right.setAttribute('aria-label', '뒤로');
 
     const del = confirmButton('삭제', 'mini-btn danger', '정말 삭제?', async () => {
@@ -2151,7 +2343,8 @@ async function renderGallery() {
     });
 
     tools.append(left, right, del);
-    card.append(img, captionInput, tools);
+    card.append(img, captionInput, photoCatSelect(photo, renderGallery), tools);
+    if (isMainPhoto(photo) && photoFilter === 'all') card.classList.add('is-main');
     return card;
   }));
 
@@ -2159,23 +2352,30 @@ async function renderGallery() {
   $('page-photos').classList.remove('is-viewing');
   viewBox.replaceChildren();
   box.replaceChildren(...cards);
-  const nav = editing ? null : pager('photos', range, renderGallery, $('page-photos'));
+  const nav = editing ? null : pager(pageKey, range, renderGallery, $('page-photos'));
   if (nav) box.append(nav);
   if (photos.length === 0) {
-    box.append(el('p', 'empty', canWrite() ? '"+ 사진 올리기"를 눌러 첫 사진을 올려 보세요.' : '아직 사진이 없어요.'));
+    const emptyText = state.photos.length ? '이 카테고리에는 아직 사진이 없어요.'
+      : canWrite() ? '"+ 사진 올리기"를 눌러 첫 사진을 올려 보세요.' : '아직 사진이 없어요.';
+    box.append(el('p', 'empty', emptyText));
   }
+  renderPhotoUploadNote();
   if (currentPage === 'photos') syncAddress();
   renderRecentPhotos();
 }
 
 // 사진 하나 보기 페이지: 제목·날짜, 큰 사진(누르면 원본), ← 목록 · ◀ 이전 · 다음 ▶ · 공유, 댓글
 async function makePhotoView(photo) {
-  const index = state.photos.indexOf(photo);
+  // ◀ 이전 · 다음 ▶ 은 지금 고른 카테고리 안에서 넘겨요 (메인 사진이 먼저). 그 카테고리 사진이 아니면 전체에서 넘겨요
+  let list = filteredPhotos();
+  if (!list.includes(photo)) list = orderedPhotos();
+  const index = list.indexOf(photo);
   const { full, small } = await photoURLs(photo);
   const caption = photo.caption || formatDay(photo.createdAt);
 
   const article = el('article', 'post-view photo-view');
   const head = el('div', 'post-head');
+  if (photoCatExists(photo.catId)) head.append(el('span', 'tag', photoCatName(photo.catId)));
   head.append(el('h3', 'post-view-title', caption), el('span', 'post-date', formatDateTime(photo.createdAt)));
 
   // 작은 미리보기를 먼저 보여 주고, 원본이 다 불러와지면 바꿔요
@@ -2192,14 +2392,14 @@ async function makePhotoView(photo) {
   pic.append(img);
 
   const go = (i) => {
-    photoView = state.photos[i].id;
+    photoView = list[i].id;
     renderGallery();
     contentPanel.scrollTop = 0;
   };
   const prev = button('◀ 이전', 'mini-btn', () => go(index - 1));
   prev.disabled = index <= 0;
   const next = button('다음 ▶', 'mini-btn', () => go(index + 1));
-  next.disabled = index >= state.photos.length - 1;
+  next.disabled = index >= list.length - 1;
 
   const actions = el('div', 'form-actions');
   actions.append(
@@ -2212,6 +2412,13 @@ async function makePhotoView(photo) {
     shareButton(() => ({ title: photo.caption || '사진', route: `${ADDRESS.photos}/${photoKey(photo.id)}` })),
   );
 
+  // 주인은 여기서도 사진 카테고리를 바꿀 수 있어요
+  if (canWrite() && state.photoCats.cats.length) {
+    const catRow = el('label', 'photo-cat-row-view');
+    catRow.append(el('span', 'field-label', '카테고리'), photoCatSelect(photo, renderGallery));
+    actions.append(catRow);
+  }
+
   article.append(head, pic, actions, commentSection(`photo:${photo.id}`, { title: 'COMMENT' }));
   return article;
 }
@@ -2223,10 +2430,19 @@ async function photoURLs(photo) {
   return { full, small };
 }
 
-// 홈: 사진첩 맨 앞의 사진 4장
+// 올리기 버튼 옆 안내: 지금 고른 카테고리로 들어간다고 알려 줘요
+function renderPhotoUploadNote() {
+  const note = $('photo-status');
+  if (note.dataset.busy === '1' || note.dataset.result === '1') return;
+  note.textContent = photoCatExists(photoFilter)
+    ? `여러 장을 한 번에 골라도 돼요. 지금 올리면 "${photoCatName(photoFilter)}" 카테고리로 들어가요.`
+    : '여러 장을 한 번에 골라도 돼요.';
+}
+
+// 홈: 사진첩 맨 앞의 사진 4장 (메인 카테고리 사진이 먼저)
 async function renderRecentPhotos() {
   const box = $('recent-photos');
-  const recent = state.photos.slice(0, 4);
+  const recent = orderedPhotos().slice(0, 4);
   if (recent.length === 0) {
     box.replaceChildren(el('p', 'empty', '아직 사진이 없어요.'));
     return;
@@ -2253,6 +2469,9 @@ $('photo-input').addEventListener('change', async (event) => {
   if (files.length === 0) return;
 
   const status = $('photo-status');
+  status.dataset.busy = '1';
+  // 카테고리를 고른 채로 올리면 그 카테고리로 들어가요
+  const catId = photoCatExists(photoFilter) ? photoFilter : null;
   let tooBig = 0;
   let unreadable = 0;
   let failed = 0;
@@ -2280,7 +2499,7 @@ $('photo-input').addEventListener('change', async (event) => {
     try {
       const id = await Store.addPhoto(original);  // 원본 크기 그대로
       const thumb = small === original ? null : await Store.addPhoto(small);
-      state.photos.unshift({ id, thumb, caption: '', createdAt: new Date().toISOString() });
+      state.photos.unshift({ id, thumb, caption: '', catId, createdAt: new Date().toISOString() });
       if (!(await saveNow('photos'))) throw new Error('목록 저장 실패');
     } catch {
       failed += 1;
@@ -2292,7 +2511,10 @@ $('photo-input').addEventListener('change', async (event) => {
   if (tooBig) notes.push(`${tooBig}장은 ${MAX_PHOTO_MB}MB보다 커서 못 올렸어요.`);
   if (unreadable) notes.push(`${unreadable}장은 ${PHOTO_HELP}`);
   if (failed) notes.push(`${failed}장은 ${UPLOAD_HELP}`);
+  if (catId && done) notes[0] = `${done}장을 "${photoCatName(catId)}" 카테고리에 올렸어요.`;
   status.textContent = notes.join(' ');
+  delete status.dataset.busy;
+  status.dataset.result = '1';  // 결과는 다른 카테고리를 누를 때까지 그대로 보여 줘요
   renderGallery();
   renderNews();
 });
@@ -6327,6 +6549,7 @@ async function init() {
   if (!Array.isArray(state.board.cats) || !Array.isArray(state.board.posts)) {
     state.board = structuredClone(DEFAULTS.board);
   }
+  normalizePhotoCats();
   // 예전 BGM(음악 파일 방식) 내용은 유튜브 플레이리스트로 새로 시작해요
   if (!Array.isArray(state.bgm.tracks)) state.bgm = { tracks: [] };
   state.bgm.tracks = state.bgm.tracks.filter((t) => t && typeof t.id === 'string' && /^[\w-]{11}$/.test(t.videoId));

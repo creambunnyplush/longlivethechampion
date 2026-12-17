@@ -1099,7 +1099,51 @@ a.news-link:hover { text-decoration: underline; }
 /* 사진 하나 보기 페이지 */
 #page-photos.is-viewing .hint,
 #page-photos.is-viewing .toolbar,
+#page-photos.is-viewing .photo-cats,
+#page-photos.is-viewing #photo-cat-manager,
 #page-photos.is-viewing .gallery { display: none; }
+
+/* 사진첩 카테고리: ★ 메인 카테고리 버튼은 보라 테두리를 한 번 더 */
+.cat-chip.is-main:not([aria-pressed="true"]) {
+  --bc: var(--purple);
+  color: var(--purple-deep);
+  background: var(--purple-soft);
+}
+
+.cat-manager .mini-btn.is-main {
+  color: #fff;
+  background: var(--purple);
+}
+
+/* 사진 카드 왼쪽 위의 작은 ★ ("전체"에서 메인 카테고리 사진) */
+.photo-card.is-main { position: relative; }
+
+.photo-card.is-main::before {
+  content: '★';
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  z-index: 1;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 1.5;
+  color: #fff;
+  background: var(--purple);
+  border: 1px solid var(--purple-deep);
+  pointer-events: none;
+}
+
+.photo-cat-select { width: 100%; font-size: 11px; }
+
+/* 사진 보기에서 카테고리 바꾸기 (주인만) */
+.photo-cat-row-view {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+}
+
+.photo-cat-row-view .photo-cat-select { width: auto; }
 
 .photo-view-pic {
   display: block;
