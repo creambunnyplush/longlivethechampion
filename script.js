@@ -1,7 +1,7 @@
 /* =========================================================
    script.js — 홈페이지의 "화면과 움직임" 담당
    · 데이터를 저장하고 꺼내는 일은 store.js가 맡아요 (인터넷 저장소 Supabase).
-   · 맨 아래 "✎ 주인장 편집"을 누르면 주인장 로그인 창이 뜨고,
+   · 맨 아래 "✎ 주인 편집"을 누르면 주인 로그인 창이 뜨고,
      로그인하면 편집 모드가 켜져요.
    ========================================================= */
 
@@ -80,7 +80,7 @@ const DEFAULTS = {
 
 const state = {};          // 지금 화면에 보이는 모든 내용
 let editing = false;       // 편집 모드인지
-let owner = false;         // 주인장으로 로그인했는지 (로그인만 하면 글쓰기·수정·삭제 버튼이 보여요)
+let owner = false;         // 주인으로 로그인했는지 (로그인만 하면 글쓰기·수정·삭제 버튼이 보여요)
 let diaryEditId = null;    // 다이어리: null = 닫힘, 'new' = 새 글, 그 밖 = 고치는 글 id
 let diaryForm = null;      // 쓰던 일기 칸 (화면을 다시 그려도 쓰던 내용이 지워지지 않게 그대로 둬요)
 let postForm = null;       // 쓰던 게시판 글 칸 (위와 같아요)
@@ -495,7 +495,7 @@ const RichText = (() => {
 /* ---------- 게시판 HTML 블록 ----------
    쓴 HTML 코드를 고친 그대로 보여 줘요 (<style>, 배경 그림, 글꼴, 스크립트까지).
    대신 홈피와 분리된 칸(iframe) 안에서 보여 줘서,
-   블록 안의 꾸밈이 홈피 모양을 망가뜨리거나 주인장 로그인 정보에 손대지 못해요.
+   블록 안의 꾸밈이 홈피 모양을 망가뜨리거나 주인 로그인 정보에 손대지 못해요.
    칸 높이는 안의 내용에 맞춰 저절로 늘었다 줄었다 해요. */
 const HtmlBlock = (() => {
   const frames = new Set();
@@ -1449,7 +1449,7 @@ function bodyEditor(existing, placeholder = '내용을 적어요') {
 const saveTimers = {};
 let savesInFlight = 0;  // 지금 인터넷으로 보내는 중인 저장 개수
 
-// 주인장에게 보여 주는 짧은 알림: 꾸미기 중이면 위쪽 띠에, 아니면 화면 아래 작은 쪽지로
+// 주인에게 보여 주는 짧은 알림: 꾸미기 중이면 위쪽 띠에, 아니면 화면 아래 작은 쪽지로
 let toastTimer = null;
 
 function ownerMessage(text, { stay = false } = {}) {
@@ -1652,21 +1652,21 @@ tabs.forEach((tab) => {
 });
 
 
-/* ---------- 4. 주인장 로그인 · 꾸미기 모드 ----------
+/* ---------- 4. 주인 로그인 · 꾸미기 모드 ----------
    로그인만 하면: 새 일기·글쓰기·사진 올리기 버튼, 글마다 수정·삭제 버튼이 보여요 (네이버 블로그처럼).
    "✎ 꾸미기"를 누르면: 이름·소개글·프로필 항목·BGM·디데이 같은 홈페이지 꾸밈을 고칠 수 있어요.
    로그인 안 한 손님에게는 이런 버튼이 하나도 안 보여요. */
 
 let loadFailed = false;  // 처음에 저장소에서 못 불러왔으면 쓰기를 막아요 (빈 내용으로 덮어쓰지 않게)
 
-// 글을 쓰고 고칠 수 있는지 (주인장으로 로그인했고, 내용도 잘 불러왔을 때)
+// 글을 쓰고 고칠 수 있는지 (주인으로 로그인했고, 내용도 잘 불러왔을 때)
 function canWrite() {
   return owner && !loadFailed;
 }
 
 function updateOwnerUI() {
   document.body.classList.toggle('owner', owner);
-  $('edit-toggle').textContent = !owner ? '✎ 주인장 로그인' : editing ? '✎ 꾸미기 끝내기' : '✎ 꾸미기';
+  $('edit-toggle').textContent = !owner ? '✎ 주인 로그인' : editing ? '✎ 꾸미기 끝내기' : '✎ 꾸미기';
   $('owner-links').hidden = !owner;
 }
 
@@ -1675,7 +1675,7 @@ function setOwner(on) {
   owner = on;
   updateOwnerUI();
   renderAll();
-  // 로그인·로그아웃하면 비밀글처럼 주인장만 보는 내용이 달라지니 다시 불러와요
+  // 로그인·로그아웃하면 비밀글처럼 주인만 보는 내용이 달라지니 다시 불러와요
   if (changed) reloadPrivateLists();
   updateTabBadges();
   noteSeen();
@@ -1738,7 +1738,7 @@ async function logout() {
 $('logout').addEventListener('click', logout);
 $('foot-logout').addEventListener('click', logout);
 
-// 주인장 로그인 창
+// 주인 로그인 창
 const loginDialog = $('login');
 
 function openLogin() {
@@ -1765,7 +1765,7 @@ $('login-form').addEventListener('submit', async (event) => {
   form.reset();
   loginDialog.close();
   setOwner(true);
-  ownerMessage('주인장으로 로그인했어요 ♥ 이제 글쓰기 버튼이 보여요');
+  ownerMessage('주인으로 로그인했어요 ♥ 이제 글쓰기 버튼이 보여요');
 });
 
 // 화면 맨 위 알림 띠 (연결 문제 같은 것)
@@ -1987,7 +1987,7 @@ async function renderProfilePhoto() {
      site-icon.png    (192×192)  브라우저 탭 아이콘 · 휴대폰 홈 화면 아이콘
      site-preview.jpg (600×600)  카톡 등에 주소를 붙였을 때 뜨는 미리보기 사진
    index.html 머리말이 이 두 주소를 가리켜요. (카톡은 홈피 코드를 실행하지 않아서 주소가 늘 같아야 해요)
-   주인장이 로그인해 있을 때 프로필 사진이 바뀌었으면 알아서 새로 만들어요. */
+   주인이 로그인해 있을 때 프로필 사진이 바뀌었으면 알아서 새로 만들어요. */
 const SITE_ICON = 'site-icon.png';
 const SITE_PREVIEW = 'site-preview.jpg';
 
@@ -2634,7 +2634,7 @@ function makeBannerForm() {
 }
 
 /* ---------- 9-2. 인트로 화면 ----------
-   주소 뒤에 # 없이(longlivethechampion.my) 들어오면 주인장이 정한 이미지가 먼저 떠요.
+   주소 뒤에 # 없이(longlivethechampion.my) 들어오면 주인이 정한 이미지가 먼저 떠요.
    아무 데나 누르면(또는 Enter) 홈으로 들어가면서 BGM도 시작돼요. #guestbook 처럼 주소를 붙여서 오면 인트로 없이 바로 그 페이지로.
    이미지가 없으면 인트로 없이 바로 홈이에요. */
 
@@ -2683,7 +2683,7 @@ intro.addEventListener('keydown', (event) => {
 });
 
 /* ---------- 9-3. 홈페이지 배경 그림 ----------
-   주인장이 올린 그림을 홈페이지 전체 배경으로 깔아요 (인트로 화면 바탕도 같이).
+   주인이 올린 그림을 홈페이지 전체 배경으로 깔아요 (인트로 화면 바탕도 같이).
    꽉 채우기(큰 사진) · 바둑판처럼 반복(작은 무늬) 중에 골라요. 지우면 원래 하늘 배경으로 돌아가요.
    (그림은 style.css의 body.has-bg-image 가 깔아요) */
 
@@ -2916,7 +2916,7 @@ function renderDiary() {
     if (entry.meta) body.append(el('p', 'diary-meta', entry.meta));
     body.append(renderPostBody(entry));
 
-    // 공유는 누구나, 수정·삭제는 주인장만
+    // 공유는 누구나, 수정·삭제는 주인만
     const tools = el('div', 'item-tools');
     tools.append(shareButton(() => ({ title: entry.title || '일기', route: `${ADDRESS.diary}/${entry.id}` })));
     body.append(tools);
@@ -3474,7 +3474,7 @@ function renderNsTalk() {
 /* --- 게시판 비밀글 (비밀번호로 잠그기) ---
    · 비밀글은 본문을 비밀번호로 암호화해서 저장해요 (비밀번호 → PBKDF2로 열쇠를 만들고, AES-GCM으로 잠가요).
      저장소에는 알아볼 수 없는 글자만 남아서, 비밀번호를 모르면 손님도 · 저장소를 직접 들여다봐도 못 읽어요.
-   · 비밀번호는 어디에도 저장하지 않아요. 그래서 잊어버리면 주인장도 본문을 되살릴 수 없어요.
+   · 비밀번호는 어디에도 저장하지 않아요. 그래서 잊어버리면 주인도 본문을 되살릴 수 없어요.
    · 제목 · 카테고리 · 날짜는 목록에 그대로 보여요.
    · 비밀글에는 댓글을 달지 않아요 (댓글은 누구나 읽을 수 있어서 비밀이 새어 나가요). */
 const PostLock = (() => {
@@ -3850,7 +3850,7 @@ function makePostForm(id) {
   pw.setAttribute('aria-label', '비밀글 비밀번호');
   const pwRow = el('div', 'post-secret-pw');
   pwRow.append(pw, el('p', 'post-secret-note',
-    '본문을 이 비밀번호로 잠가서 저장해요. 비밀번호는 어디에도 남지 않아서, 잊어버리면 주인장도 열 수 없어요. 제목은 목록에 그대로 보여요.'));
+    '본문을 이 비밀번호로 잠가서 저장해요. 비밀번호는 어디에도 남지 않아서, 잊어버리면 주인도 열 수 없어요. 제목은 목록에 그대로 보여요.'));
   pwRow.hidden = !secret.checked;
   secret.addEventListener('change', () => {
     pwRow.hidden = !secret.checked;
@@ -3957,7 +3957,7 @@ function renderNews() {
 
 /* ---------- 12-1. 새 글 표시 ----------
    · 누구에게나: 3일 안에 올라온 글 · 사진 · 일기 · 방명록에 도트 "N" 표시
-   · 주인장에게만: 마지막으로 본 뒤에 새로 생긴 방명록 · 댓글 · 타임캡슐에 "NEW" 표시,
+   · 주인에게만: 마지막으로 본 뒤에 새로 생긴 방명록 · 댓글 · 타임캡슐에 "NEW" 표시,
      메뉴 탭(방명록 · 사진첩 · 게시판)에는 새로 온 개수가 분홍 점으로 떠요.
      그 탭을 열면 "다 봤어요"로 기억해요 (이 브라우저에만 기억해요). */
 
@@ -3983,7 +3983,7 @@ function freshBadge() {
   return badge;
 }
 
-// 주인장용 NEW 표시
+// 주인용 NEW 표시
 function unseenChip() {
   const chip = el('span', 'unseen-chip', 'NEW');
   chip.title = '마지막으로 본 뒤에 새로 왔어요';
@@ -4008,7 +4008,7 @@ function loadOwnerSeen() {
 }
 loadOwnerSeen();
 
-// 주인장이 아직 못 본 것인지 (area: guestbook · photos · board)
+// 주인이 아직 못 본 것인지 (area: guestbook · photos · board)
 function isUnseen(area, at) {
   return owner && Date.parse(at) > Date.parse(seenBefore[area]);
 }
@@ -4020,7 +4020,7 @@ function commentArea(target) {
   return 'board';
 }
 
-// 손님이 남긴 것만 세요 (주인장이 쓴 건 빼고)
+// 손님이 남긴 것만 세요 (주인이 쓴 건 빼고)
 function unseenCount(area, since) {
   const after = (at) => Date.parse(at) > Date.parse(since);
   let n = 0;
@@ -4045,7 +4045,7 @@ function noteSeen() {
   updateTabBadges();
 }
 
-// 메뉴 탭의 분홍 숫자 점 (주인장에게만)
+// 메뉴 탭의 분홍 숫자 점 (주인에게만)
 function updateTabBadges() {
   tabs.forEach((tab) => {
     tab.querySelector('.tab-new')?.remove();
@@ -4063,11 +4063,11 @@ function updateTabBadges() {
 
 
 /* ---------- 13. 방명록 ----------
-   누구나 쓸 수 있고, 지우기는 주인장이 편집 모드에서만 할 수 있어요. */
+   누구나 쓸 수 있고, 지우기는 주인이 편집 모드에서만 할 수 있어요. */
 
 /* ---------- 13-1. 댓글 (방명록 · 사진 · 게시판 글) ----------
-   손님 누구나 이름을 적고 댓글을 달 수 있어요. 지우기는 주인장만.
-   주인장으로 로그인해서 달면 이름 칸 없이 "주인장" 표시가 붙어요.
+   손님 누구나 이름을 적고 댓글을 달 수 있어요. 지우기는 주인만.
+   주인으로 로그인해서 달면 이름 칸 없이 "주인" 표시가 붙어요.
    (Supabase에 comments 표를 만들기 전에는 댓글 칸이 아예 안 보여요) */
 
 const COMMENT_NAME_KEY = 'minihome:commentName';
@@ -4126,11 +4126,11 @@ function commentSection(target, { folded = false, title = '', onChange = () => {
   nameInput.maxLength = 20;
   nameInput.value = localGet(COMMENT_NAME_KEY) || '';
   nameInput.setAttribute('aria-label', '댓글 쓴 사람 이름');
-  nameInput.hidden = mine;  // 주인장은 이름 대신 "주인장" 표시
+  nameInput.hidden = mine;  // 주인은 이름 대신 "주인" 표시
 
   const msgInput = el('input', 'comment-input comment-msg-input');
   msgInput.type = 'text';
-  msgInput.placeholder = mine ? '주인장 댓글 달기' : '댓글을 남겨 주세요';
+  msgInput.placeholder = mine ? '주인 댓글 달기' : '댓글을 남겨 주세요';
   msgInput.maxLength = 300;
   msgInput.setAttribute('aria-label', '댓글 내용');
 
@@ -4160,12 +4160,12 @@ function commentSection(target, { folded = false, title = '', onChange = () => {
       const head = el('div', 'comment-head');
       head.append(el('strong', 'comment-name', c.name));
       if (c.byOwner) {
-        // 주인장 표시: 디데이처럼 보라·하늘 반반 하트
+        // 주인 표시: 디데이처럼 보라·하늘 반반 하트
         const heart = ddayHeart('comment-heart');
         heart.removeAttribute('aria-hidden');
         heart.setAttribute('role', 'img');
-        heart.setAttribute('aria-label', '주인장');
-        heart.title = '주인장';
+        heart.setAttribute('aria-label', '주인');
+        heart.title = '주인';
         head.append(heart);
       }
       if (!c.byOwner && isUnseen(commentArea(target), c.createdAt)) head.append(unseenChip());
@@ -4191,7 +4191,7 @@ function commentSection(target, { folded = false, title = '', onChange = () => {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const byOwner = canWrite();
-    const name = byOwner ? (state.ownerName || '주인장').trim().slice(0, 20) || '주인장' : nameInput.value.trim();
+    const name = byOwner ? (state.ownerName || '주인').trim().slice(0, 20) || '주인' : nameInput.value.trim();
     const message = msgInput.value.trim();
     if (!name) { nameInput.focus(); return; }
     if (!message) { msgInput.focus(); return; }
@@ -4242,7 +4242,7 @@ function lockBadge(text = '비밀글') {
 
 $('gb-secret-icon').append(pixelIcon('lock'));
 
-// 주인장으로 로그인·로그아웃했을 때 다시 불러올 목록들 (비밀글 내용이 주인장에게만 오니까)
+// 주인으로 로그인·로그아웃했을 때 다시 불러올 목록들 (비밀글 내용이 주인에게만 오니까)
 function reloadPrivateLists() {
   reloadGuestbook();
   reloadCapsules();
@@ -4275,10 +4275,10 @@ function renderGuestbook() {
     else if (isFresh(entry.createdAt)) who.append(freshBadge());
     head.append(who, info);
 
-    // 비밀글: 주인장에게는 내용이 보이고, 손님에게는 내용이 아예 안 와요 (message가 비어 있어요)
+    // 비밀글: 주인에게는 내용이 보이고, 손님에게는 내용이 아예 안 와요 (message가 비어 있어요)
     // 비밀글에는 댓글을 달지 않아요 (댓글은 누구나 읽을 수 있어서 비밀이 새어 나가요)
     if (entry.secret && entry.message == null) {
-      article.append(head, el('p', 'gb-body gb-locked', '주인장만 볼 수 있는 비밀글이에요.'));
+      article.append(head, el('p', 'gb-body gb-locked', '주인만 볼 수 있는 비밀글이에요.'));
     } else if (entry.secret) {
       article.append(head, el('p', 'gb-body', entry.message));
     } else {
@@ -4309,7 +4309,7 @@ $('gb-form').addEventListener('submit', async (event) => {
     $('gb-status').textContent = '방명록을 남기지 못했어요. 잠시 뒤에 다시 해 주세요.';
     return;
   }
-  $('gb-status').textContent = secret ? '비밀글로 남겼어요. 주인장만 볼 수 있어요 ^_^' : '남겼어요. 고마워요 ^_^';
+  $('gb-status').textContent = secret ? '비밀글로 남겼어요. 주인만 볼 수 있어요 ^_^' : '남겼어요. 고마워요 ^_^';
   form.reset();
   pageNo.guestbook = 1;  // 방금 남긴 글이 보이게 첫 쪽으로
   reloadGuestbook();
@@ -4317,10 +4317,10 @@ $('gb-form').addEventListener('submit', async (event) => {
 
 
 /* ---------- 13-2. 타임캡슐 편지 (…/#timecapsule) ----------
-   누구나 "정해 둔 날에 열리는 편지"를 남겨요. 열리는 날(한국 시간 0시) 전에는 주인장도 내용을 못 봐요.
+   누구나 "정해 둔 날에 열리는 편지"를 남겨요. 열리는 날(한국 시간 0시) 전에는 주인도 내용을 못 봐요.
    · 잠긴 편지: 봉투 그림 + 보낸 사람 + 열리는 날까지 D-몇
-   · 열린 편지: 편지지에 내용 ("열려도 주인장만 보기"를 고른 편지는 주인장에게만)
-   · 지우기는 주인장만
+   · 열린 편지: 편지지에 내용 ("열려도 주인만 보기"를 고른 편지는 주인에게만)
+   · 지우기는 주인만
    (Supabase에서 secret-capsule.sql 을 돌리기 전에는 "준비 중"이라고만 보여요) */
 
 let capsules = [];
@@ -4378,7 +4378,7 @@ async function reloadCapsules() {
   updateTabBadges();
 }
 
-// 보낸 사람 이름 (주인장이 쓴 편지에는 주인장 하트)
+// 보낸 사람 이름 (주인이 쓴 편지에는 주인 하트)
 function capsuleFrom(c) {
   const from = el('p', 'capsule-from');
   from.append(el('span', '', `From. ${c.name}`));
@@ -4386,8 +4386,8 @@ function capsuleFrom(c) {
     const heart = ddayHeart('comment-heart');
     heart.removeAttribute('aria-hidden');
     heart.setAttribute('role', 'img');
-    heart.setAttribute('aria-label', '주인장');
-    heart.title = '주인장';
+    heart.setAttribute('aria-label', '주인');
+    heart.title = '주인';
     from.append(heart);
   }
   return from;
@@ -4414,7 +4414,7 @@ function capsuleEnvelope(c) {
     el('p', 'capsule-open', `${formatDay(c.openOn)}에 열려요`),
     el('p', 'capsule-dday', days > 0 ? `D-${days}` : '곧 열려요'),
   );
-  if (c.secret) card.append(lockBadge('주인장만'));
+  if (c.secret) card.append(lockBadge('주인만'));
   if (!c.byOwner && isUnseen('guestbook', c.createdAt)) card.append(unseenChip());
   if (canWrite()) card.append(capsuleDelete(c));
   return card;
@@ -4425,13 +4425,13 @@ function capsuleLetter(c) {
   const card = el('article', c.secret ? 'capsule-letter is-secret' : 'capsule-letter');
   const head = el('div', 'capsule-letter-head');
   const who = capsuleFrom(c);
-  if (c.secret) who.append(lockBadge('주인장만'));
+  if (c.secret) who.append(lockBadge('주인만'));
   if (daysUntil(c.openOn) > -3) who.append(freshBadge());  // 3일 안에 새로 열린 편지
   const info = el('span', 'capsule-letter-date', `${formatDay(c.createdAt)}에 묻고 ${formatDay(c.openOn)}에 열렸어요`);
   if (canWrite()) info.append(capsuleDelete(c));
   head.append(who, info);
   const body = c.message == null
-    ? el('p', 'capsule-letter-body gb-locked', '주인장만 볼 수 있는 편지예요.')
+    ? el('p', 'capsule-letter-body gb-locked', '주인만 볼 수 있는 편지예요.')
     : el('p', 'capsule-letter-body', c.message);
   card.append(head, body);
   return card;
@@ -4484,7 +4484,7 @@ function makeCapsuleForm() {
   const secretLabel = el('label', 'gb-secret');
   const secret = el('input');
   secret.type = 'checkbox';
-  secretLabel.append(secret, pixelIcon('lock'), el('span', '', '열려도 주인장만 볼 수 있게'));
+  secretLabel.append(secret, pixelIcon('lock'), el('span', '', '열려도 주인만 볼 수 있게'));
 
   const submit = el('button', 'btn', '타임캡슐에 묻기');
   submit.type = 'submit';
@@ -4499,7 +4499,7 @@ function makeCapsuleForm() {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const byOwner = canWrite();
-    const name = byOwner ? (state.ownerName || '주인장').trim().slice(0, 20) || '주인장' : nameInput.value.trim();
+    const name = byOwner ? (state.ownerName || '주인').trim().slice(0, 20) || '주인' : nameInput.value.trim();
     const text = message.value.trim();
     const openOn = date.value;
     if (!name) { nameInput.focus(); return; }
@@ -4545,7 +4545,7 @@ function renderCapsules() {
   }
 
   if (!capsuleForm) capsuleForm = makeCapsuleForm();
-  capsuleForm.nameInput.hidden = canWrite();  // 주인장은 이름 대신 주인장 하트가 붙어요
+  capsuleForm.nameInput.hidden = canWrite();  // 주인은 이름 대신 주인 하트가 붙어요
   if (!capsuleForm.isConnected) formBox.replaceChildren(capsuleForm);
 
   const locked = capsules.filter((c) => !c.opened).sort((a, b) => a.openOn.localeCompare(b.openOn));
@@ -5127,7 +5127,7 @@ const DDAY_HEART_SVG = '<svg viewBox="0 0 14 11" shape-rendering="crispEdges">'
   + '<path class="h-right" d="M8 0h4v1H8zM7 1h6v1H7zM7 2h7v3H7zM7 5h6v1H7zM7 6h5v1H7zM7 7h4v1H7zM7 8h3v1H7zM7 9h2v1H7zM7 10h1v1H7z"/>'
   + '<path class="h-shine" d="M2 1h2v1H2zM1 2h1v1H1z"/></svg>';
 
-// 디데이 · 주인장 댓글에 같이 써요
+// 디데이 · 주인 댓글에 같이 써요
 function ddayHeart(className = 'dday-heart') {
   const heart = el('span', className);
   heart.setAttribute('aria-hidden', 'true');
@@ -5242,8 +5242,8 @@ setInterval(() => {
 
 
 /* ---------- 16-1. 달력 (…/#calendar) ----------
-   주인장이 넣은 일정과 디데이 기념일(♥)을 한 달씩 보여 줘요.
-   날짜를 누르면 아래에 그날 일정이 나오고, 주인장은 거기서 일정을 넣고 고치고 지울 수 있어요. */
+   주인이 넣은 일정과 디데이 기념일(♥)을 한 달씩 보여 줘요.
+   날짜를 누르면 아래에 그날 일정이 나오고, 주인은 거기서 일정을 넣고 고치고 지울 수 있어요. */
 
 const CAL_COLORS = [['purple', '보라'], ['sky', '하늘'], ['pink', '분홍'], ['green', '초록'], ['orange', '주황']];
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -5844,7 +5844,7 @@ armButton($('clicker-photo-remove'), '정말?', async () => {
 
 /* ---------- 17-1. 계절 효과 (도트 눈 · 벚꽃 · 비눗방울 · 단풍) ----------
    화면 위로 작은 도트 그림이 천천히 내려와요 (여름 비눗방울은 둥실 올라가다 톡 터져요).
-   · 주인장: 꾸미기 모드 → 홈 맨 아래 EFFECT 칸에서 골라요. "자동"이면 달마다 알아서 바뀌어요.
+   · 주인: 꾸미기 모드 → 홈 맨 아래 EFFECT 칸에서 골라요. "자동"이면 달마다 알아서 바뀌어요.
    · 손님: 왼쪽 칸 아래 "꾸밈 효과 끄기"로 자기 화면에서만 끌 수 있어요.
    그림 한 칸을 화면 2px(선명한 화면에서는 그만큼 더 촘촘히)로 그려서 진짜 도트처럼 보여요. */
 
@@ -6369,7 +6369,7 @@ async function init() {
   const startPage = readRoute();
   if (startPage) showPage(startPage);
 
-  // 전에 로그인해 둔 주인장이면 처음부터 글쓰기 버튼을 보여 줘요
+  // 전에 로그인해 둔 주인이면 처음부터 글쓰기 버튼을 보여 줘요
   // (손님은 로그인 기록이 없어서 인터넷에 묻지 않고 바로 넘어가요)
   if (!loadFailed) {
     try {

@@ -9,6 +9,7 @@
    (청록 빛 큰 도끼 · 보라 망토 · CHAMPION / IRON FIST 네온 · 네온 왕관 · 챔피언 벨트)를 담은 방이에요.
    가구는 파판14 하우징의 솔루션 나인 · 에버킵풍 가구(Vending Machine Nine · Everkeep Sofa · Everkeep Platform Bed ·
    Everkeep Mixing Booth · Origenics Chair 등)를 떠올리며 그렸어요.
+   여름 바닷가 배경 "코스타 델 솔"(동부 라노시아의 해변 휴양지: 흰 모래 · 야자수 · 물 위 오두막 · 노을 · 축제 불꽃)도 있어요.
    전부 도트(픽셀)로 그린 팬 그림이에요.
 
    · 방은 가로 188칸 × 세로 112칸짜리 작은 그림이에요. 화면에는 한 칸을 정수 배로 키워서 또렷하게 보여 줘요.
@@ -1081,8 +1082,8 @@ const ROOM_ITEMS = {
 /* ---------- 벽지 · 바닥 ---------- */
 // (예전 벽지 · 바닥: 네온 격자 · 콜로세움 / 네온 그리드 · 보라 카펫 · 모래돌 · 철판은 뺐어요.
 //  저장된 방이 그걸 쓰고 있었으면 처음 방의 벽지 · 바닥으로 바뀌어요)
-const ROOM_WALLS = [['glass', '레졸루션 광장 야경'], ['arcade', '넥서스 아케이드'], ['arcadion', '아르카디온 소사이어티'], ['panel', '솔루션 나인 패널']];
-const ROOM_FLOORS = [['gloss', '보랏빛 광택 바닥'], ['plaza', '레졸루션 광장 돌바닥'], ['stein', '네온 스타인 바닥'], ['ring', '아르카디온 링 바닥']];
+const ROOM_WALLS = [['glass', '레졸루션 광장 야경'], ['arcade', '넥서스 아케이드'], ['arcadion', '아르카디온 소사이어티'], ['costa', '코스타 델 솔 바닷가'], ['panel', '솔루션 나인 패널']];
+const ROOM_FLOORS = [['gloss', '보랏빛 광택 바닥'], ['plaza', '레졸루션 광장 돌바닥'], ['stein', '네온 스타인 바닥'], ['ring', '아르카디온 링 바닥'], ['beach', '코스타 델 솔 흰 모래'], ['deck', '코스타 델 솔 나무 데크']];
 
 // 처음 방 (아무것도 안 고쳤을 때): 발코니 너머로 레졸루션 탑이 보이는 솔루션 나인 광장.
 // 양옆엔 분홍 네온 기둥, 왼쪽엔 전시용 호버카 · 유리 화단 · 라운지 카운터, 오른쪽엔 네온 스타인 테이블과 스툴 · 노란 빛기둥,
@@ -1336,6 +1337,316 @@ function drawArcadionLive(d, t) {
   });
 }
 
+/* "코스타 델 솔 바닷가" (파판14 동부 라노시아의 해변 휴양지)
+   울다하 상인 게게루쥬가 사들여 "남쪽 섬나라풍"으로 꾸민 곳 — 흰 모래, 야자수와 열대 꽃,
+   맑은 바다 위로 나무 다리가 이어진 물 위 오두막, 빛나는 산호초, 물가의 회색 바위, 곶 위의 등대,
+   노을 (이곳 음악 이름이 "Ruby Sunrise"), 여름 축제 때의 불꽃놀이.
+   뒷벽 그림은 처음 한 번만 만들어 두고(costaScene), 물거품 · 반짝임 · 배 · 갈매기 · 등대 불빛 · 불꽃은
+   그릴 때마다 위에 그려요 (하늘 · 바다 칸에만 그려서 오두막이나 바위 앞으로 튀어나오지 않아요) */
+const COSTA_SKY = ['#2b2160', '#36246a', '#442873', '#552b7a', '#6a2f7e', '#80337f', '#97387c', '#ad3f78',
+  '#c24a72', '#d4586c', '#e36a66', '#ee7f60', '#f6965c', '#fbae5c', '#fdc462', '#fed772'];
+const COSTA_SEA = ['#5a4f9e', '#54589f', '#4a68a8', '#3f7cb2', '#3790ba', '#33a3bf', '#36b4c2', '#41c3c4',
+  '#52d0c6', '#66dbc9', '#7ce4cc', '#93ebd0', '#a8f0d4', '#bdf4da'];
+const COSTA_HORIZON = 33;                    // 하늘 마지막 줄 (그 아래가 바다)
+const COSTA_SHORE = 48;                      // 물거품 줄 (그 아래가 모래)
+const COSTA_SUN = { u: 80, v: 31, r: 7 };    // 수평선에 반쯤 걸린 해
+const COSTA_HUTS = [42, 64, 100];            // 물 위 오두막 가운데 자리
+let costaCache = null;
+
+// 노을 하늘 색 (두 색 사이는 바둑판 점으로 섞어서 도트 느낌 그대로 부드럽게)
+function costaSkyColor(u, v) {
+  const f = Math.min(1, Math.max(0, v / COSTA_HORIZON)) * (COSTA_SKY.length - 1);
+  const i = Math.floor(f);
+  const frac = f - i;
+  const next = Math.min(COSTA_SKY.length - 1, i + 1);
+  return COSTA_SKY[frac > 0.66 || (frac > 0.33 && (u + v) % 2) ? next : i];
+}
+
+function costaSeaColor(u, v) {
+  return COSTA_SEA[Math.min(COSTA_SEA.length - 1, Math.max(0, v - COSTA_HORIZON - 1))];
+}
+
+// 뒷벽 그림 한 장 (px: 칸마다 색, kind: sky · sun · sea · sand · thing)
+function costaScene() {
+  if (costaCache) return costaCache;
+  const W = BACK.x1 - BACK.x0 + 1;
+  const H = BACK.y1 - BACK.y0 + 1;
+  const px = new Array(W * H);
+  const kind = new Array(W * H);
+  const put = (u, v, c, k = 'thing') => {
+    u = Math.round(u); v = Math.round(v);
+    if (u < 0 || u >= W || v < 0 || v >= H) return;
+    px[v * W + u] = typeof c === 'string' ? hexRGB(c) : c;
+    kind[v * W + u] = k;
+  };
+  const get = (u, v) => px[v * W + u];
+
+  // 1. 하늘 · 바다 · 모래
+  for (let v = 0; v < H; v += 1) {
+    for (let u = 0; u < W; u += 1) {
+      if (v <= COSTA_HORIZON) {
+        put(u, v, costaSkyColor(u, v), 'sky');
+      } else if (v < COSTA_SHORE) {
+        const dv = v - COSTA_HORIZON;
+        let c = hexRGB(costaSeaColor(u, v));
+        if (v % 2 === 0 && (u + v * 5) % 9 < 2) c = mix(c, hexRGB('#ffffff'), 0.2);             // 잔물결
+        if (v >= 42 && roomHash(Math.floor(u / 4), Math.floor(v / 2)) < 0.3) c = mix(c, hexRGB('#8ff5e2'), 0.4);  // 빛나는 산호초
+        if (v >= 43 && roomHash(u, v * 3) < 0.025) c = hexRGB('#ff9eb0');                         // 분홍 산호
+        const hw = 1.5 + dv * 0.5;                                                                 // 물에 비친 해
+        if (Math.abs(u - COSTA_SUN.u) <= hw && roomHash(u, v) < 0.6 - dv * 0.02) c = mix(c, hexRGB('#ffd98a'), 0.75);
+        put(u, v, c, 'sea');
+      } else if (v === COSTA_SHORE) {
+        put(u, v, '#f4fbff', 'sand');                                                             // 물거품
+      } else if (v <= COSTA_SHORE + 2) {
+        put(u, v, v === COSTA_SHORE + 1 ? '#d6be98' : '#e0cca8', 'sand');                         // 젖은 모래
+      } else {
+        let c = mix(hexRGB('#ead9b8'), hexRGB('#f6ead2'), (v - COSTA_SHORE - 3) / 10);           // 흰 모래
+        const n = roomHash(u * 5, v);
+        if (n < 0.07) c = mix(c, hexRGB('#c9ad84'), 0.5);
+        else if (n > 0.992) c = hexRGB(n > 0.996 ? '#ffc0cc' : '#ffffff');                       // 조개껍데기
+        put(u, v, c, 'sand');
+      }
+    }
+  }
+
+  // 2. 해 (수평선에 반쯤 걸려요) + 둘레 빛
+  for (let v = 0; v <= COSTA_HORIZON; v += 1) {
+    for (let u = 0; u < W; u += 1) {
+      const dd = Math.hypot(u - COSTA_SUN.u, v - COSTA_SUN.v);
+      if (dd <= COSTA_SUN.r) put(u, v, dd < COSTA_SUN.r - 2.5 ? '#fff4d0' : '#ffd98a', 'sun');
+      else if (dd <= COSTA_SUN.r + 4) put(u, v, mix(get(u, v), hexRGB('#ffd98a'), 0.4 * (1 - (dd - COSTA_SUN.r) / 4)), 'sky');
+    }
+  }
+
+  // 3. 노을에 물든 가로 구름 (높은 건 분홍, 낮은 건 금빛)
+  [[4, 40, 8], [12, 30, 9], [52, 100, 13], [64, 92, 14], [26, 58, 20], [32, 50, 21], [88, 118, 23], [98, 112, 24],
+    [0, 18, 26], [58, 76, 28]].forEach(([a, b, v]) => {
+    const base = mix(hexRGB('#c8638a'), hexRGB('#ffc49a'), v / 28);
+    for (let u = a; u <= b; u += 1) {
+      const edge = u === a || u === b;
+      put(u, v, edge ? mix(base, get(u, v), 0.5) : base, 'sky');
+    }
+  });
+
+  // 4. 멀리 오른쪽 섬 그림자
+  for (let u = 92; u < W; u += 1) {
+    const top = 30 + Math.round(Math.abs(u - 106) / 5);
+    for (let v = top; v <= COSTA_HORIZON; v += 1) put(u, v, v === top ? '#9a6a8e' : '#7a5a8a');
+  }
+
+  // 5. 왼쪽 곶 (회색 바위 절벽 + 위엔 풀) 과 등대
+  const cliffTop = (u) => Math.round(16 + Math.pow(u / 36, 1.6) * 18 + roomHash(u >> 1, 3) * 2);
+  for (let u = 0; u <= 36; u += 1) {
+    const top = cliffTop(u);
+    const bottom = 41 - Math.floor(u / 12);
+    for (let v = top; v <= bottom; v += 1) {
+      let c = mix(hexRGB('#8a7090'), hexRGB('#4e4262'), (v - top) / Math.max(1, bottom - top));
+      if (v - top < 2) c = hexRGB(v === top ? '#6a9a5a' : '#3f6a46');                          // 풀
+      else if (cliffTop(u + 1) > v || u === 36) c = mix(c, hexRGB('#f0a08a'), 0.45);           // 해를 받은 오른쪽 면
+      else if (roomHash(u, v * 7) < 0.1) c = shade(c, 0.8);                                     // 바위 금
+      if (v === bottom) c = hexRGB('#d8f0f0');                                                  // 바위에 부서지는 물
+      put(u, v, c);
+    }
+  }
+  const lamp = { u: 10, v: 3 };
+  const towerBase = cliffTop(10);
+  for (let v = 5; v < towerBase; v += 1) {
+    for (let u = 8; u <= 12; u += 1) {
+      let c = Math.floor((v - 5) / 3) % 2 ? '#c0453a' : '#efe6d6';                              // 흰 몸 + 빨간 띠
+      if (u === 12) c = Math.floor((v - 5) / 3) % 2 ? '#8a3a3a' : '#c9b8a8';
+      put(u, v, c);
+    }
+  }
+  put(7, 5, '#3a2a3a'); put(13, 5, '#3a2a3a');
+  for (let u = 8; u <= 12; u += 1) { put(u, 4, '#3a2a3a'); put(u, 3, u === 8 || u === 12 ? '#3a2a3a' : '#ffe9a8'); }
+  put(9, 2, '#a83a30'); put(10, 2, '#a83a30'); put(11, 2, '#a83a30'); put(10, 1, '#a83a30');   // 빨간 지붕
+
+  // 6. 물 위 오두막으로 이어지는 나무 다리 (기둥 그림자가 물에 비쳐요)
+  for (let u = 34; u <= 104; u += 1) { put(u, 39, '#c08a56'); put(u, 40, '#7a4e2c'); }
+  for (let u = 35; u <= 104; u += 7) {
+    for (let v = 41; v <= 43; v += 1) put(u, v, '#5a3a22');
+    if (kind[44 * W + u] === 'sea') put(u, 44, mix(get(u, 44), hexRGB('#2a3a6a'), 0.4), 'sea');
+  }
+  for (let v = 41; v < COSTA_SHORE; v += 1) {                                                    // 모래사장에서 나가는 다리
+    for (let u = 60; u <= 63; u += 1) put(u, v, u === 63 ? '#7a4e2c' : v % 2 ? '#b07a4a' : '#c08a56');
+  }
+
+  // 7. 물 위 오두막 (크림색 벽 · 볏짚 지붕 · 따뜻한 창 불빛)
+  const windows = [];
+  COSTA_HUTS.forEach((cx) => {
+    for (let v = 33; v <= 38; v += 1) {
+      for (let u = cx - 5; u <= cx + 5; u += 1) put(u, v, u > cx + 2 ? '#cdb894' : '#ecdcb8');
+    }
+    for (let v = 35; v <= 38; v += 1) { put(cx - 1, v, '#5a3a22'); put(cx, v, '#5a3a22'); }   // 문
+    [[cx - 4, 34], [cx - 3, 34], [cx + 3, 34], [cx + 4, 34]].forEach(([u, v]) => {
+      put(u, v, '#ffd27a'); put(u, v + 1, '#f0b860');
+      windows.push([u, v]);
+    });
+    for (let r = 0; r <= 5; r += 1) {                                                           // 볏짚 지붕
+      const hw = Math.round(1 + r * 1.5);
+      for (let u = cx - hw; u <= cx + hw; u += 1) {
+        let c = r % 2 ? '#a8763a' : '#c9944a';
+        if (r === 5) c = '#8a5a2a';
+        else if (u < cx - hw + 2 && r < 5) c = '#e8b868';
+        put(u, 27 + r, c);
+      }
+    }
+  });
+
+  // 8. 물가의 회색 바위
+  [[104, 46, 6, 3], [112, 47, 5, 2.4], [38, 45, 3, 1.6]].forEach(([cu, cv, rx, ry]) => {
+    for (let v = Math.floor(cv - ry); v <= Math.ceil(cv + ry); v += 1) {
+      for (let u = Math.floor(cu - rx); u <= Math.ceil(cu + rx); u += 1) {
+        const e = ((u - cu) / rx) ** 2 + ((v - cv) / ry) ** 2;
+        if (e > 1 || v > cv + 1) continue;
+        put(u, v, v < cv - ry * 0.4 ? '#b8b0c4' : u > cu + rx * 0.3 ? '#5e5a6e' : '#8a8496');
+      }
+    }
+  });
+
+  // 9. 야자수 두 그루 (노을을 등져서 잎이 짙어요)
+  const palm = (bu, bv, tu, tv, bow) => {
+    let last = null;
+    for (let i = 0; i <= 60; i += 1) {
+      const s = i / 60;
+      const u = bu + (tu - bu) * s + bow * Math.sin(Math.PI * s);
+      const v = bv + (tv - bv) * s;
+      const ring = Math.round(v) % 3 === 0;
+      put(u, v, ring ? '#5a3f26' : '#7a5636');
+      put(u + 1, v, ring ? '#7a5636' : '#b0865a');
+      if (s < 0.3) put(u - 1, v, '#6a4a2c');
+      last = [u, v];
+    }
+    const [cu, cv] = last;
+    [[-170, 13, 4], [-140, 12, 5], [-100, 8, 3], [-40, 12, 5], [-10, 13, 4], [20, 10, 5], [160, 11, 5]].forEach(([deg, len, droop]) => {
+      const a = (deg * Math.PI) / 180;
+      for (let k = 1; k <= len; k += 1) {
+        const f = k / len;
+        const u = cu + Math.cos(a) * k;
+        const v = cv + Math.sin(a) * k + droop * f * f;
+        put(u, v, '#24502e');
+        put(u, v + 1, k % 2 ? '#3a6e3c' : '#1c3e24');
+        if (k % 2 === 0 && f < 0.9) put(u, v - 1, '#7aa85a');                                  // 잎 끝에 비친 노을빛
+      }
+    });
+    put(cu - 1, cv + 1, '#5a3a1e'); put(cu + 1, cv + 2, '#5a3a1e'); put(cu, cv + 2, '#4a2e16');  // 야자 열매
+  };
+  palm(16, 59, 22, 22, -3);
+  palm(110, 59, 102, 25, 3);
+
+  costaCache = { W, H, px, kind, lamp, windows };
+  return costaCache;
+}
+
+// 옆벽: 야자 잎 지붕 · 야자 줄기 · 빨간 꽃이 핀 덤불 사이로 하늘과 바다, 아래는 모래
+function costaSideColor(depth, v, left) {
+  const seed = left ? 0 : 50;
+  if (v > COSTA_SHORE) {
+    const n = roomHash(depth * 3 + seed, v);
+    return mix(hexRGB('#e0cca8'), hexRGB('#f6ead2'), (v - COSTA_SHORE) / 12).map((c) => (n < 0.07 ? Math.round(c * 0.86) : c));
+  }
+  const canopy = 3 + Math.round(5 * Math.abs(Math.sin(depth * 0.08 + seed)));
+  const fringe = canopy + Math.round(roomHash(depth, seed + 1) * 6);
+  if (v <= fringe) {
+    if (roomHash(depth * 3 + v, seed) < 0.12) return hexRGB(costaSkyColor(depth, v));
+    const n = roomHash(depth + v * 13, seed + 2);
+    return hexRGB(n < 0.3 ? '#24502e' : n < 0.7 ? '#2f5f36' : n < 0.92 ? '#3a6e3c' : '#7aa85a');
+  }
+  const local = depth % 26;
+  if (local >= 12 && local <= 14) return hexRGB(v % 3 === 0 ? '#5a3f26' : local === 14 ? '#b0865a' : '#7a5636');
+  const bushTop = 37 + Math.round(3 * Math.sin(depth * 0.3 + seed));
+  if (v >= bushTop) {
+    const n = roomHash(depth * 7 + v, seed + 3);
+    if (n < 0.05) return hexRGB('#e0405a');                                                     // 빨간 꽃
+    if (n < 0.08) return hexRGB('#ff8fb0');
+    return hexRGB(n < 0.4 ? '#2f6a3a' : n < 0.8 ? '#3f7a48' : '#5a9a50');
+  }
+  if (v <= COSTA_HORIZON) return hexRGB(costaSkyColor(depth, v));
+  return hexRGB(v === COSTA_SHORE ? '#f4fbff' : costaSeaColor(depth, v));
+}
+
+// 코스타 델 솔의 움직이는 부분
+function drawCostaLive(d, t) {
+  const sc = costaScene();
+  const ox = BACK.x0;
+  const oy = BACK.y0;
+  const dot = (u, v, c, kinds) => {
+    u = Math.round(u); v = Math.round(v);
+    if (u < 1 || u >= sc.W - 1 || v < 1 || v >= sc.H - 2) return;
+    if (kinds.includes(sc.kind[v * sc.W + u])) d.p(ox + u, oy + v, c);
+  };
+  const rgba = (hex, a) => { const [r, g, b] = hexRGB(hex); return `rgba(${r},${g},${b},${a.toFixed(2)})`; };
+
+  // 여름 축제 불꽃놀이 (7초에 한 번, 하늘에만)
+  const cyc = Math.floor(t / 7);
+  const ph = t - cyc * 7;
+  if (ph < 1.9) {
+    const fu = 22 + Math.floor(roomHash(cyc, 1) * 76);
+    const fv = 5 + Math.floor(roomHash(cyc, 2) * 9);
+    const col = ['#ffd27a', '#ff8fa0', '#9fe8ff', '#c4a8ff'][Math.floor(roomHash(cyc, 3) * 4)];
+    if (ph < 0.5) {
+      dot(fu, fv + (0.5 - ph) * 24, '#fff4d0', ['sky']);
+    } else {
+      // 사방으로 뻗는 빛줄기 (끝은 진하게, 안쪽은 흐리게), 끝날 즈음엔 살짝 처지며 반짝여요
+      const p = (ph - 0.5) / 1.4;
+      const r = 2 + p * 8;
+      const fade = 1 - p;
+      const drop = p * p * 3;
+      if (p < 0.15) dot(fu, fv, '#ffffff', ['sky']);
+      for (let k = 0; k < 10; k += 1) {
+        const a = (k * Math.PI) / 5 + cyc;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a) * 0.85;
+        dot(fu + ca * r, fv + sa * r + drop, rgba(col, fade), ['sky']);
+        dot(fu + ca * (r - 1.5), fv + sa * (r - 1.5) + drop, rgba(col, fade * 0.55), ['sky']);
+        if (p > 0.45 && (k + Math.floor(t * 8)) % 3 === 0) dot(fu + ca * (r + 1), fv + sa * (r + 1) + drop + 1, rgba('#fff4d0', fade), ['sky']);
+      }
+    }
+  }
+  // 갈매기 세 마리 (날개를 퍼덕여요)
+  for (let k = 0; k < 3; k += 1) {
+    const gu = ((t * (2.5 + k) + k * 47) % 140) - 10;
+    const gv = 9 + k * 5 + Math.round(Math.sin(t * 1.7 + k) * 1.2);
+    const up = Math.floor(t * 4 + k) % 2;
+    [[-2, up ? -1 : 0], [-1, -1], [0, 0], [1, -1], [2, up ? -1 : 0]].forEach(([dx, dy]) => dot(gu + dx, gv + dy, '#3a2440', ['sky']));
+  }
+  // 수평선 근처를 천천히 지나가는 돛단배 두 척 (오두막 · 바위 뒤로 숨어요)
+  for (let k = 0; k < 2; k += 1) {
+    const bu = Math.round(((t * (1.1 + k * 0.5) + k * 70) % 150) - 15);
+    const bv = 36 + k * 2;
+    for (let dx = -2; dx <= 2; dx += 1) dot(bu + dx, bv, '#5a3a22', ['sea']);
+    [[0, -1], [0, -2], [0, -3], [1, -1], [1, -2], [-1, -1]].forEach(([dx, dy]) => dot(bu + dx, bv + dy, dx > 0 ? '#ffd8c0' : '#fff4e0', ['sea', 'sky']));
+  }
+  // 바다 반짝임 + 물에 비친 해가 일렁여요
+  const tick = Math.floor(t * 3);
+  for (let i = 0; i < 14; i += 1) dot(roomHash(i, tick) * sc.W, COSTA_HORIZON + 2 + roomHash(i + 50, tick) * 12, 'rgba(255,255,255,0.85)', ['sea']);
+  const shim = Math.floor(t * 5);
+  for (let v = COSTA_HORIZON + 1; v < COSTA_SHORE; v += 1) {
+    const hw = 1.5 + (v - COSTA_HORIZON) * 0.5;
+    for (let u = Math.round(COSTA_SUN.u - hw); u <= Math.round(COSTA_SUN.u + hw); u += 1) {
+      if (roomHash(u * 7 + v, shim) < 0.2) dot(u, v, '#fff4d0', ['sea']);
+    }
+  }
+  // 모래사장으로 밀려왔다 빠지는 물거품
+  const wave = Math.sin(t * 1.3);
+  for (let u = 0; u < sc.W; u += 1) {
+    const fv = COSTA_SHORE - 1 + Math.round(wave + Math.sin(u * 0.35 + t) * 0.6);
+    dot(u, fv, '#ffffff', ['sea', 'sand']);
+    dot(u, fv + 1, 'rgba(255,255,255,0.45)', ['sea', 'sand']);
+  }
+  // 등대 불빛 (깜빡이면서 양옆으로 빛줄기)
+  if (Math.floor(t * 1.5) % 2 === 0) {
+    d.p(ox + sc.lamp.u, oy + sc.lamp.v, '#ffffff');
+    for (let i = 1; i <= 7; i += 1) {
+      const a = 0.6 - i * 0.075;
+      dot(sc.lamp.u - 2 - i, sc.lamp.v, `rgba(255,241,168,${a.toFixed(2)})`, ['sky']);
+      dot(sc.lamp.u + 2 + i, sc.lamp.v, `rgba(255,241,168,${a.toFixed(2)})`, ['sky']);
+    }
+  }
+  // 오두막 창 불빛이 살짝 일렁여요
+  sc.windows.forEach(([u, v], i) => { if (Math.sin(t * 3 + i * 1.7) > 0.6) d.p(ox + u, oy + v, '#fff1c0'); });
+}
+
 // 레졸루션 광장 야경의 옆벽: 광장을 둘러싼 가까운 빌딩 외벽
 // (depth: 뒷벽 모서리에서 앞쪽으로 몇 칸, v: 위에서 몇 칸) — 분홍 격자 외벽 · 촘촘한 창문 · 청록 글자 홀로 간판 빌딩
 function facadeColor(depth, v, left) {
@@ -1380,6 +1691,7 @@ function facadeColor(depth, v, left) {
 // 뒷벽 한 칸 색 (u, v: 뒷벽 안에서의 자리)
 function wallColor(style, u, v) {
   if (style === 'arcadion') return arcadionWallColor(u, v);
+  if (style === 'costa') return costaScene().px[v * (BACK.x1 - BACK.x0 + 1) + u];
   if (style === 'arcade') return arcadeWallColor(u, v);
   if (style === 'glass') return hexRGB(PANO_SKY[0]);  // 야경은 움직이니까 그릴 때마다 위에 그려요
   // panel: 솔루션 나인 벽 — 남보라 패널, 위쪽 하얀 빛줄, 비스듬히 꺾인 면, 아래쪽 분홍 네온 띠
@@ -1416,12 +1728,14 @@ function sideToWall(x, y) {
   return { u, v, sx, depth, left };
 }
 
-// 옆벽 한 칸 색 (아르카디온 · 아케이드는 뒷벽과 같은 무늬를 조금 어둡게, 야경은 가까운 빌딩 외벽, 나머지는 패널 줄무늬)
+// 옆벽 한 칸 색 (아르카디온 · 아케이드는 뒷벽과 같은 무늬를 조금 어둡게, 야경은 가까운 빌딩 외벽,
+// 바닷가는 야자수 숲, 나머지는 패널 줄무늬)
 function sideWallColor(style, x, y) {
-  if (style === 'arcadion' || style === 'arcade' || style === 'glass') {
+  if (style === 'arcadion' || style === 'arcade' || style === 'glass' || style === 'costa') {
     const { u, v, sx, depth, left } = sideToWall(x, y);
     const k = sx / (BACK.x0 - 1);
     if (style === 'arcadion') return shade(arcadionWallColor(u, v), 0.6 + 0.34 * k);
+    if (style === 'costa') return shade(costaSideColor(depth, v, left), 0.66 + 0.32 * k);
     if (style === 'arcade') return shade(arcadeWallColor(u, v), 0.62 + 0.32 * k);
     return shade(facadeColor(depth, v, left), 0.58 + 0.38 * k);
   }
@@ -1446,6 +1760,15 @@ function ceilingColor(wall, x, y) {
   }
   // 넥서스 아케이드: 어두운 천장에 점 불빛 줄
   if (wall === 'arcade') return hexRGB((y === 3 || y === 7 || y === 10) && x % 3 === 0 ? '#c9d2ff' : '#0a0920');
+  // 코스타 델 솔: 나무 그늘막(퍼걸러) 사이로 노을 하늘, 축제 줄 전구가 늘어져요
+  if (wall === 'costa') {
+    const wire = 9 + (Math.abs((x % 24) - 12) < 7 ? 1 : 0);
+    if (y === wire) return hexRGB(x % 4 === 0 ? ['#ffd27a', '#ff8fa0', '#9fe8ff'][Math.floor(x / 4) % 3] : '#4a3040');
+    if (y === 3) return hexRGB('#a8703e');
+    if (y === 4) return hexRGB('#7a4e2c');
+    if (x % 16 === 0 && y > 0) return hexRGB('#6a4226');
+    return hexRGB(y < 3 ? '#211a4e' : costaSkyColor(x, y - 3));
+  }
   return y < 3 ? hexRGB('#07061a') : hexRGB('#0d0b2a');
 }
 
@@ -1461,6 +1784,28 @@ function floorColor(style, x, y) {
   const radial = (n) => x > L && Math.floor(s * n) !== Math.floor(((x - 1 - L) / Math.max(1, R - L)) * n);
   // 앞으로 퍼지는 세로줄 하나 (s 자리)
   const lineAt = (k) => x === L + Math.round((R - L) * k);
+  if (style === 'beach') {
+    // 코스타 델 솔 흰 모래: 뒤(바다 쪽)는 살짝 젖은 빛, 바람이 만든 잔물결 무늬, 모래 알갱이 · 조개껍데기
+    let c = mix(hexRGB('#e6d4b0'), hexRGB('#f7ecd6'), near);
+    if ((y * 3 + Math.round(Math.sin(x * 0.15 + y) * 2)) % 9 === 0) c = mix(c, hexRGB('#d6bf98'), 0.45);
+    const n = roomHash(x * 5, y * 7);
+    if (n < 0.06) return mix(c, hexRGB('#c9ad84'), 0.55);
+    if (n > 0.994) return hexRGB(n > 0.997 ? '#ffc0cc' : '#ffffff');
+    return c;
+  }
+  if (style === 'deck') {
+    // 코스타 델 솔 나무 데크: 물 위 오두막으로 가는 나무 다리처럼 앞뒤로 긴 널빤지, 이음매는 엇갈려요
+    const n = 18;
+    const plank = Math.floor(s * n);
+    if (radial(n)) return hexRGB('#5a3a22');
+    const joint = onRow && (plank * 3 + row) % 5 === 0;                           // 널빤지 이음매는 드문드문
+    if (joint) return hexRGB('#7a5030');
+    const seg = FLOOR_ROWS.filter((r) => r <= y && (plank * 3 + FLOOR_ROWS.indexOf(r)) % 5 === 0).length;
+    const tone = roomHash(plank, seg + 7);
+    let c = hexRGB(tone < 0.33 ? '#b47c4a' : tone < 0.66 ? '#a87044' : '#bf8a56');
+    if (roomHash(x * 3, y) < 0.08) c = shade(c, 0.9);                             // 나뭇결
+    return shade(c, 0.85 + near * 0.25);
+  }
   if (style === 'ring') {
     // 아르카디온 링 바닥: 검푸른 경기장 바닥 위에 분홍 네온 테두리의 링 (네 귀퉁이는 청록 불빛),
     // 링 안쪽엔 청록 줄 · 가운데 두 겹 원 무늬, 링 바깥은 어둡고 줄마다 작은 점 불빛
@@ -1554,10 +1899,11 @@ function paintRoomBase(wall, floor) {
   g.putImageData(img, 0, 0);
   const d = roomPen(g);
   // 모서리 선: 천장 쪽은 남보라, 바닥 쪽은 분홍 네온 (걸레받이 조명)
-  const base = RC.pink;
-  const baseD = RC.pinkD;
-  const edgeTop = { glass: PANO_SKY[0], arcade: '#2a2d5a', arcadion: '#2a2d5a' }[wall] || '#3b3f9a';  // 천장과 벽이 만나는 선
-  const edgeSide = { glass: '#0b0a26', arcade: '#0b0a26', arcadion: '#0b0a26' }[wall] || '#26215e';  // 뒷벽 양쪽 모서리
+  // (바닷가는 네온 대신 나무 테두리 · 나무 기둥)
+  const base = wall === 'costa' ? '#c9944a' : RC.pink;
+  const baseD = wall === 'costa' ? '#a8703e' : RC.pinkD;
+  const edgeTop = { glass: PANO_SKY[0], arcade: '#2a2d5a', arcadion: '#2a2d5a', costa: '#7a4e2c' }[wall] || '#3b3f9a';  // 천장과 벽이 만나는 선
+  const edgeSide = { glass: '#0b0a26', arcade: '#0b0a26', arcadion: '#0b0a26', costa: '#6a4226' }[wall] || '#26215e';  // 뒷벽 양쪽 모서리
   for (let y = 0; y < BACK.y0; y += 1) {
     const e = Math.round((BACK.x0 * y) / BACK.y0);
     d.p(e, y, edgeTop); d.p(ROOM_W - 1 - e, y, edgeTop);
@@ -1572,7 +1918,7 @@ function paintRoomBase(wall, floor) {
   d.r(BACK.x1, BACK.y0, 1, BACK.y1 - BACK.y0, edgeSide);
   d.r(BACK.x0, BACK.y0, BACK.x1 - BACK.x0 + 1, 1, edgeTop);
   // 천장 빛줄 (하얀 빛 + 남보라 번짐, 양 끝은 분홍). 광장은 하늘이라, 아케이드 · 아르카디온은 따로 조명이 있어서 없어요
-  if (wall === 'glass' || wall === 'arcade' || wall === 'arcadion') return canvas;
+  if (wall === 'glass' || wall === 'arcade' || wall === 'arcadion' || wall === 'costa') return canvas;
   const tube = ROOM_W / 2 - 28;
   d.r(tube - 2, 4, 60, 3, '#1e2266');
   d.r(tube, 5, 56, 1, '#f1f5ff');
@@ -1597,7 +1943,7 @@ function roomState() {
   return state.miniroom;
 }
 
-/* ---------- 내 이미지 (주인장이 올린 그림을 소품처럼 놓아요) ----------
+/* ---------- 내 이미지 (주인이 올린 그림을 소품처럼 놓아요) ----------
    저장 모양: { id, type: 'image', photo(사진 id), layer: 'wall'(벽에 걸기) | 'floor'(바닥에 두기),
                w · h(가로 · 세로 칸 수), r(그림의 가로÷세로), x, y, flip }
    도트 소품과 달리 화면 크기 그대로 또렷하게 그려요. 겹치는 순서는 도트 소품과 똑같이 지켜요. */
@@ -1698,6 +2044,8 @@ function drawRoom(t) {
     drawArcadeLive(d, t);
   } else if (st.wall === 'arcadion') {
     drawArcadionLive(d, t);
+  } else if (st.wall === 'costa') {
+    drawCostaLive(d, t);
   }
 
   // 작은 캔버스에 지금까지 그린 것을 화면 캔버스로 정수 배 키워서 옮기고, 작은 캔버스는 비워요.

@@ -40,7 +40,7 @@ body {
     linear-gradient(180deg, #9ad7f5 0%, #d6effb 55%, #f2fbff 100%) fixed;
 }
 
-/* 주인장이 고른 배경 그림 (꾸미기 모드 → 홈 맨 아래 INTRO · BACKGROUND)
+/* 주인이 고른 배경 그림 (꾸미기 모드 → 홈 맨 아래 INTRO · BACKGROUND)
    화면에 붙어 있는 층으로 깔아서, 스크롤해도 배경은 그대로예요 (휴대폰에서도) */
 body.has-bg-image::before {
   content: '';
@@ -2220,7 +2220,7 @@ button.ns-photo { cursor: zoom-in; }
 .comment-name { color: var(--sky-deep); }
 .comment.is-owner .comment-name { color: var(--purple); }
 
-/* 주인장 댓글 하트 (14×11 픽셀 그대로: 또렷하게) */
+/* 주인 댓글 하트 (14×11 픽셀 그대로: 또렷하게) */
 .comment-heart {
   display: block;
   flex: none;
@@ -3011,7 +3011,7 @@ body.editing .clicker-tip.owner-only { display: block; }
 .gb-status:empty,
 .login-msg:empty { display: none; }
 
-/* 주인장 로그인 창 */
+/* 주인 로그인 창 */
 .login {
   width: min(90vw, 340px);
   padding: 14px;
@@ -3045,7 +3045,7 @@ body.editing .clicker-tip.owner-only { display: block; }
 .login-inner .sec-title { margin-bottom: 4px; }
 .login-inner .form-actions { margin-top: 4px; }
 
-/* 로그인한 주인장에게만 보이는 글쓰기 버튼 줄 (새 일기, 사진 올리기) */
+/* 로그인한 주인에게만 보이는 글쓰기 버튼 줄 (새 일기, 사진 올리기) */
 .writer-only { display: none; }
 
 body.owner .writer-only {
@@ -3055,7 +3055,7 @@ body.owner .writer-only {
   gap: 8px;
 }
 
-/* 주인장에게 잠깐 보이는 알림 쪽지 (화면 아래 가운데) */
+/* 주인에게 잠깐 보이는 알림 쪽지 (화면 아래 가운데) */
 .toast {
   position: fixed;
   left: 50%;
@@ -4152,7 +4152,7 @@ button.ns-photo.is-talk { cursor: pointer; }
 
 .new-badge svg { display: block; width: 6px; height: 6px; }
 
-/* 주인장이 아직 못 본 것 */
+/* 주인이 아직 못 본 것 */
 .unseen-chip {
   flex: none;
   padding: 0 4px;

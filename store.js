@@ -4,11 +4,11 @@
    인터넷 저장소 Supabase에 저장해요. 그래서 어느 컴퓨터·휴대폰에서 열어도 같은 내용이 보여요.
      · 글, 목록 같은 내용 → site_data 표 (이름 / 내용)
      · 사진               → photos 창고
-     · 방명록             → guestbook 표 (비밀글은 주인장에게만 내용이 와요)
+     · 방명록             → guestbook 표 (비밀글은 주인에게만 내용이 와요)
      · 타임캡슐 편지      → capsules 표 (열리는 날 전에는 아무에게도 내용이 안 와요)
      · 댓글               → comments 표 (방명록·사진·게시판 글에 달려요)
      · 방문자 수          → count_visit 함수
-     · 주인장 로그인      → Supabase 로그인 기능
+     · 주인 로그인      → Supabase 로그인 기능
 
    누가 무엇을 할 수 있는지는 supabase/setup.sql 의 보안 규칙이 정해요.
    ========================================================= */
@@ -87,7 +87,7 @@ const Store = (() => {
 
   /* ---------- 방명록 ---------- */
   // 비밀글 설정(supabase/secret-capsule.sql)을 돌렸으면 list_guestbook 함수로 불러와요.
-  //   손님에게는 비밀글 내용이 비어서(null) 오고, 주인장에게만 내용이 와요.
+  //   손님에게는 비밀글 내용이 비어서(null) 오고, 주인에게만 내용이 와요.
   // 아직 안 돌렸으면 예전처럼 표에서 바로 불러와요 (그때는 비밀글 칸이 안 보여요)
 
   let secretReady = false;
@@ -153,7 +153,7 @@ const Store = (() => {
     return !error;
   }
 
-  // 정말 지워졌을 때만 true (주인장이 아니면 0개가 지워져요)
+  // 정말 지워졌을 때만 true (주인이 아니면 0개가 지워져요)
   async function removeCapsule(id) {
     const { error, count } = await db.from('capsules').delete({ count: 'exact' }).eq('id', id);
     return !error && count > 0;
@@ -208,7 +208,7 @@ const Store = (() => {
     return data;
   }
 
-  /* ---------- 주인장 로그인 ---------- */
+  /* ---------- 주인 로그인 ---------- */
 
   async function isOwner() {
     const { data: { session } } = await db.auth.getSession();
@@ -226,7 +226,7 @@ const Store = (() => {
     }
     if (!(await isOwner())) {
       await db.auth.signOut();
-      return { ok: false, message: '주인장으로 등록된 계정이 아니에요.' };
+      return { ok: false, message: '주인으로 등록된 계정이 아니에요.' };
     }
     return { ok: true };
   }
