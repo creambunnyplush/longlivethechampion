@@ -2,7 +2,7 @@
    miniroom.js — 홈 화면의 "미니룸"
    여름 바닷가 "코스타 델 솔"(파이널판타지14 동부 라노시아의 해변 휴양지) 풍경 한 장 위에
    바닷가 소품을 놓는 미니룸이에요. 소품은 파이널판타지14 하우징 가구 · 홍련제(여름 축제) 보상 · 림사 로민사 항구를 참고했어요
-   (린넨 파라솔 · 비치 체어 · 섬 파라솔 테이블 · 홍련제 등롱 · 모그리 / 초코보 / 봄 튜브 · 비공정 · 리바이어선 …).
+   (린넨 파라솔 · 비치 체어 · 섬 파라솔 테이블 · 홍련제 등롱 · 모그리 / 초코보 튜브 · 비공정 · 리바이어선 …).
    풍경: 흰 모래 · 야자수 · 물 위 오두막 · 곶 위의 등대 · 노을 · 축제 줄 전구와 불꽃.
    하늘은 보는 사람 컴퓨터의 시계를 따라 일출 · 낮 · 일몰 · 밤으로 바뀌고, 밤엔 소품도 같이 어두워져요 (불빛만 환하게).
    전부 도트(픽셀)로 그린 팬 그림이에요.
@@ -742,26 +742,6 @@ const ROOM_ITEMS = {
       d.p(8, 0, '#3fae4f'); d.p(9, 0, '#4cc05a'); d.p(12, 1, '#3fae4f');
     },
   },
-  waterBombStand: {
-    // 물풍선 가판대 (홍련제 보상): 물을 채운 나무 통에 봄 얼굴 물풍선이 둥둥 (주황 · 분홍 · 청록 · 노랑 · 하늘)
-    name: '물풍선 가판대', layer: 'floor', w: 28, h: 18, flip: true,
-    draw(d, t) {
-      sandShadow(d, 14, 17, 13, 0, 0.24);
-      fillOval(14, 6.5, 12.5, 1.8, (x, y) => d.p(x, y, (x + Math.floor(t * 2)) % 7 === 0 ? '#cdf6ff' : '#7cc8f0'));  // 물
-      const cols = [['#ff9a3c', '#ffc07a'], ['#ff9ec4', '#ffd6e4'], ['#5fe0d0', '#b8fff6'], ['#ffd84a', '#fff3a8'], ['#7cc8f0', '#cdeeff']];
-      [[5, 4], [10, 3], [15, 4], [20, 3], [24, 4]].forEach(([bx, by], i) => {
-        const bob = Math.round(Math.sin(t * 2 + i * 1.7) * 0.6);
-        const [c, cl] = cols[i];
-        fillOval(bx, by + bob, 2.4, 2.2, (x, y, nx, ny) => d.p(x, y, nx + ny < -0.7 ? cl : c));
-        d.p(bx - 1, by + bob, '#3d2a1a'); d.p(bx + 1, by + bob, '#3d2a1a');  // 눈
-        d.p(bx, by + bob - 3, '#3d2a1a');                               // 묶은 꼭지
-      });
-      d.r(0, 7, 28, 1, '#d9a066');                                    // 통 가장자리
-      d.r(1, 8, 26, 8, '#b47c4a');
-      for (let x = 1; x < 27; x += 3) d.r(x, 8, 1, 8, '#8a5a34');
-      d.r(1, 10, 26, 1, '#7d8792'); d.r(1, 14, 26, 1, '#7d8792');       // 쇠테
-    },
-  },
   bbqSpit: {
     // 바비큐 꼬치구이 (아웃도어 가구): Y자 나무 받침 사이 꼬챙이에 고기를 꿰어 장작불 위에서 빙글빙글
     name: '바비큐 꼬치구이', layer: 'floor', w: 26, h: 20, flip: true,
@@ -1177,21 +1157,6 @@ const ROOM_ITEMS = {
       [[19, 1], [20, 0], [21, 1], [18, 2]].forEach(([x, y]) => d.p(x, y, '#e8a92a'));  // 머리 깃털
     },
   },
-  bombRaft: {
-    // 봄 튜브 (홍련제 2026 보상 "잔디밭 봄 래프트" 참고): 동그란 봄 모양 공기 튜브 — 주황 몸, 심술 눈썹, 씩 웃는 입, 머리 위 불꽃 장식
-    name: '봄 튜브', layer: 'floor', w: 20, h: 22, flip: false,
-    draw(d) {
-      sandShadow(d, 10, 21, 9, 0, 0.22);
-      roomArt(d, ['..y.y..', '.yoyoy.', 'yoooooy'], { y: '#ffd84a', o: '#ff9a3c' }, 6, 2);  // 불꽃 장식
-      fillOval(10, 13, 8.4, 7.4, (x, y, nx, ny) => d.p(x, y, nx + ny < -0.9 ? '#ffc07a' : nx + ny > 0.9 ? '#d9661c' : '#ff9a3c'));
-      d.r(5, 10, 3, 2, '#ffffff'); d.r(12, 10, 3, 2, '#ffffff');         // 눈
-      d.p(6, 11, '#3d2a1a'); d.p(13, 11, '#3d2a1a');
-      d.r(4, 8, 3, 1, '#5a2a10'); d.r(13, 8, 3, 1, '#5a2a10');           // 심술 눈썹
-      d.p(7, 9, '#5a2a10'); d.p(12, 9, '#5a2a10');
-      d.r(6, 15, 8, 2, '#5a2a10'); d.r(7, 15, 6, 1, '#ffffff');          // 웃는 입
-      d.p(5, 14, '#5a2a10'); d.p(14, 14, '#5a2a10');
-    },
-  },
   fishingGear: {
     // 낚시 도구 (코스타 델 솔은 낚시터이기도 해요): 모래에 꽂은 낚싯대(줄이 흔들려요) · 청록 태클 상자 · 물고기 든 바구니
     name: '낚시 도구', layer: 'floor', w: 26, h: 30, flip: true,
@@ -1208,20 +1173,6 @@ const ROOM_ITEMS = {
       d.r(16, 21, 9, 1, '#b08a3e');
       roomArt(d, ['.s..s', 'sss.s', '.ssss', 'sss.s'], { s: '#9fc8e8' }, 18, 17);  // 물고기 꼬리
       d.p(19, 18, '#e6f4ff');
-    },
-  },
-  moonfireAd: {
-    // 홍련제 광고판 (홍련제 보상 "문파이어 페어 광고" 참고): 기둥 두 개에 건 간판 — "MOONFIRE" 글자, 위에 봄 얼굴 장식
-    name: '홍련제 광고판', layer: 'floor', w: 40, h: 26, flip: false,
-    draw(d) {
-      sandShadow(d, 20, 25, 17, 0, 0.22);
-      d.r(4, 16, 2, 9, '#8a5a34'); d.r(34, 16, 2, 9, '#8a5a34');
-      d.r(0, 6, 40, 11, '#ff9a3c'); d.r(1, 7, 38, 9, '#fff3d6');          // 간판
-      d.text('MOONFIRE', 3, 9, '#d9661c');
-      for (let x = 2; x < 38; x += 4) { d.p(x, 15, '#ffd84a'); d.p(x + 1, 15, '#5fe0d0'); }  // 아래 장식 점
-      fillOval(20, 3.2, 3.2, 3, (x, y, nx, ny) => d.p(x, y, nx + ny < -0.6 ? '#ffc07a' : '#ff9a3c'));  // 봄 얼굴
-      d.p(19, 3, '#3d2a1a'); d.p(21, 3, '#3d2a1a'); d.r(19, 5, 3, 1, '#5a2a10');
-      d.p(20, 0, '#ffd84a'); d.p(18, 0, '#ffd84a'); d.p(22, 0, '#ffd84a');
     },
   },
   gull: {
@@ -1409,20 +1360,6 @@ const ROOM_ITEMS = {
       }
     },
   },
-  bombBalloon: {
-    // 봄 풍선 (홍련제 2024 보상 "통통 봄 풍선" 참고): 끈 달린 봄 얼굴 풍선이 하늘에 둥실
-    name: '봄 풍선', layer: 'wall', w: 14, h: 26, flip: false,
-    draw(d, t) {
-      const bob = Math.round(Math.sin(t * 1.4) * 1.2);
-      roomArt(d, ['y.y.y', 'oyoyo'], { y: '#ffd84a', o: '#ff9a3c' }, 5, 1 + bob);  // 불꽃 장식
-      fillOval(7, 8 + bob, 5.5, 5.2, (x, y, nx, ny) => d.p(x, y, nx + ny < -0.8 ? '#ffc07a' : nx + ny > 0.9 ? '#d9661c' : '#ff9a3c'));
-      d.p(4, 7 + bob, '#ffffff'); d.p(9, 7 + bob, '#ffffff'); d.p(5, 7 + bob, '#3d2a1a'); d.p(10, 7 + bob, '#3d2a1a');
-      d.r(4, 6 + bob, 2, 1, '#5a2a10'); d.r(9, 6 + bob, 2, 1, '#5a2a10');
-      d.r(5, 10 + bob, 4, 1, '#5a2a10'); d.r(6, 10 + bob, 2, 1, '#ffffff');
-      d.p(7, 14 + bob, '#d9661c');                                      // 묶은 꼭지
-      for (let y = 15 + bob; y <= 25; y += 1) d.p(7 + Math.round(Math.sin(t * 2 + y * 0.5) * 0.8), y, 'rgba(255,255,255,0.75)');  // 끈
-    },
-  },
   gulls: {
     // 갈매기 떼: 하늘에서 날갯짓하며 빙글빙글 도는 갈매기 세 마리
     name: '날아가는 갈매기', layer: 'wall', w: 30, h: 16, flip: true,
@@ -1516,14 +1453,14 @@ const ROOM_ITEMS = {
 const ROOM_PICK_ORDER = [
   // 모래 위에 두기
   'parasol', 'islandParasolTable', 'lounger', 'islandChair', 'hammock', 'campingTent', 'drinkTable', 'shavedIce', 'cooler',
-  'lemonadeStand', 'tikiBar', 'orangeCrate', 'waterBombStand', 'portablePool', 'bbqSpit', 'bonfire', 'summerBonfire',
+  'lemonadeStand', 'tikiBar', 'orangeCrate', 'portablePool', 'bbqSpit', 'bonfire', 'summerBonfire',
   'tikiTorch', 'moonfireLantern', 'toroLantern', 'seastoneBrazier', 'windChime', 'ornamentalBamboo', 'moonfireTower',
-  'moonfireAd', 'sign', 'dhow', 'anchor', 'barrels', 'fishingGear', 'surfboard', 'woodenBucket', 'bucket', 'sandcastle',
-  'beachBall', 'mograft', 'chocoboRaft', 'bombRaft', 'palmSmall', 'bananaTree', 'roselleHedge', 'blueCoral', 'crab', 'gull',
+  'sign', 'dhow', 'anchor', 'barrels', 'fishingGear', 'surfboard', 'woodenBucket', 'bucket', 'sandcastle',
+  'beachBall', 'mograft', 'chocoboRaft', 'palmSmall', 'bananaTree', 'roselleHedge', 'blueCoral', 'crab', 'gull',
   // 모래에 깔기
   'towel', 'swimRing', 'shells',
   // 뒤쪽 하늘 · 바다
-  'kite', 'bombBalloon', 'gulls', 'airship', 'sailboat', 'galleon', 'buoy', 'dolphin', 'leviathan',
+  'kite', 'gulls', 'airship', 'sailboat', 'galleon', 'buoy', 'dolphin', 'leviathan',
 ];
 
 /* ---------- 처음 방 ----------
