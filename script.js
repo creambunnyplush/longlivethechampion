@@ -2305,6 +2305,13 @@ async function renderGallery() {
     }
 
     const card = el('div', 'photo-card is-editing');
+    card.dataset.id = photo.id;                       // 끌어서 옮길 때 어느 사진인지
+    card.dataset.main = isMainPhoto(photo) ? '1' : '0';  // 메인 사진은 메인 사진끼리만 자리를 바꿔요
+    img.draggable = false;  // 브라우저 기본 그림 끌기 대신 순서 바꾸기로 끌어요
+    const grip = el('span', 'photo-drag');
+    grip.title = '끌어서 순서 바꾸기';
+    grip.setAttribute('aria-hidden', 'true');
+    grip.append(gripIcon());
     const captionInput = textInput(photo.caption, '사진 제목', (value) => {
       photo.caption = value;
       saveLater('photos');
@@ -2343,7 +2350,7 @@ async function renderGallery() {
     });
 
     tools.append(left, right, del);
-    card.append(img, captionInput, photoCatSelect(photo, renderGallery), tools);
+    card.append(grip, img, captionInput, photoCatSelect(photo, renderGallery), tools);
     if (isMainPhoto(photo) && photoFilter === 'all') card.classList.add('is-main');
     return card;
   }));
@@ -2363,6 +2370,146 @@ async function renderGallery() {
   if (currentPage === 'photos') syncAddress();
   renderRecentPhotos();
 }
+
+// 끌기 손잡이 그림 (점 여섯 개)
+function gripIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 10 16');
+  svg.setAttribute('width', '9');
+  svg.setAttribute('height', '14');
+  for (const x of [2.5, 7.5]) {
+    for (const y of [3, 8, 13]) {
+      const dot = document.createElementNS(ns, 'circle');
+      dot.setAttribute('cx', x);
+      dot.setAttribute('cy', y);
+      dot.setAttribute('r', 1.6);
+      dot.setAttribute('fill', 'currentColor');
+      svg.append(dot);
+    }
+  }
+  return svg;
+}
+
+/* 꾸미기 모드 사진첩: 사진을 끌어다 다른 사진 자리에 놓으면 순서가 바뀌어요 (올인 갠홈과 같은 방식)
+   · 마우스는 사진을 그대로 끌고, 휴대폰은 사진 왼쪽 위 손잡이(⠿)를 끌어요 (사진을 문지르면 화면이 넘어가야 하니까)
+   · 끄는 동안 사진이 손가락·마우스를 따라오고, 놓일 자리는 보라 테두리로 보여요
+   · 목록 위·아래 끝에 가까이 가면 저절로 넘어가요
+   · 사진 위가 아닌 곳에서 놓거나 Esc를 누르면 순서가 그대로예요
+   · ◀ ▶ 처럼 ★ 메인 카테고리 사진과 나머지 사진 사이는 못 넘어가요 (그쪽 사진 위에선 놓일 자리 표시가 안 떠요)
+   · 카테고리로 골라 보고 있어도 돼요: 보이는 순서 그대로 옮기고, 안 보이는 사진들의 자리는 그대로예요 */
+const photoDrag = { on: false };
+
+// 사진첩이 들어 있는 스크롤 칸 (없으면 화면 전체)
+function scrollParent(node) {
+  for (let p = node.parentElement; p; p = p.parentElement) {
+    const y = getComputedStyle(p).overflowY;
+    if ((y === 'auto' || y === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return document.scrollingElement;
+}
+
+function photoDragTarget(x, y) {
+  const under = document.elementFromPoint(x, y)?.closest('#gallery .photo-card.is-editing');
+  if (under && under !== photoDrag.card && under.dataset.main === photoDrag.card.dataset.main) return under;
+  return null;
+}
+
+// 끄는 사진 위치와 놓일 자리를 새로 그려요
+function photoDragUpdate() {
+  const d = photoDrag;
+  // 끄는 사진이 마우스·손가락을 따라와요 (스크롤된 만큼도 더해요)
+  // 옆으로는 사진첩 칸 밖으로 안 나가요 (휴대폰 화면이 옆으로 넓어지며 흔들리지 않게)
+  const dx = Math.min(Math.max(d.x - d.startX, d.minDx), d.maxDx);
+  const dy = d.y - d.startY + (d.scroller.scrollTop - d.startScroll);
+  d.card.style.translate = `${dx}px ${dy}px`;
+  const target = photoDragTarget(d.x, d.y);
+  if (target !== d.target) {
+    d.target?.classList.remove('is-drop-target');
+    target?.classList.add('is-drop-target');
+    d.target = target;
+  }
+}
+
+// 끄는 동안 계속: 위·아래 끝에 가까우면 저절로 넘겨요
+function photoDragFrame() {
+  if (!photoDrag.on || !photoDrag.active) return;
+  const d = photoDrag;
+  const box = d.scroller === document.scrollingElement
+    ? { top: 0, bottom: document.documentElement.clientHeight }
+    : d.scroller.getBoundingClientRect();
+  const edge = 56;
+  const before = d.scroller.scrollTop;
+  if (d.y < box.top + edge) d.scroller.scrollTop -= Math.ceil((box.top + edge - d.y) / 4);
+  else if (d.y > box.bottom - edge) d.scroller.scrollTop += Math.ceil((d.y - (box.bottom - edge)) / 4);
+  if (d.scroller.scrollTop !== before) photoDragUpdate();
+  requestAnimationFrame(photoDragFrame);
+}
+
+function endPhotoDrag(drop) {
+  const d = photoDrag;
+  if (!d.on) return;
+  d.on = false;
+  document.body.classList.remove('photo-dragging');
+  d.card.classList.remove('is-dragging');
+  d.card.style.translate = '';
+  d.target?.classList.remove('is-drop-target');
+  if (!drop || !d.active || !d.target) return;
+  // 끈 사진이 놓은 사진 자리로 가요: 앞에서 뒤로 끌었으면 그 사진 바로 뒤, 뒤에서 앞으로 끌었으면 바로 앞
+  // (화면에 보이는 순서와 저장된 순서는 같은 차례라서, 저장된 목록에서 이렇게 옮기면 화면에서도 똑같이 옮겨져요)
+  const list = state.photos;
+  const moved = list.find((p) => p.id === d.card.dataset.id);
+  const target = list.find((p) => p.id === d.target.dataset.id);
+  if (!moved || !target || moved === target) return;
+  const forward = list.indexOf(moved) < list.indexOf(target);
+  list.splice(list.indexOf(moved), 1);
+  list.splice(list.indexOf(target) + (forward ? 1 : 0), 0, moved);
+  saveNow('photos');
+  renderGallery();
+}
+
+$('gallery').addEventListener('pointerdown', (event) => {
+  if (!editing || event.button !== 0 || photoDrag.on) return;
+  const handle = event.target.closest('.photo-drag, .photo-card.is-editing .photo-media');
+  const card = handle?.closest('.photo-card.is-editing');
+  if (!card) return;
+  event.preventDefault();
+  const scroller = scrollParent($('gallery'));
+  const cardBox = card.getBoundingClientRect();
+  const galleryBox = $('gallery').getBoundingClientRect();
+  Object.assign(photoDrag, {
+    on: true, active: false, card, target: null, id: event.pointerId,
+    minDx: Math.min(0, galleryBox.left - cardBox.left), maxDx: Math.max(0, galleryBox.right - cardBox.right),
+    startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY,
+    scroller, startScroll: scroller.scrollTop,
+  });
+});
+
+// 끄는 동안은 사진첩 밖으로 나가도 따라가요
+window.addEventListener('pointermove', (event) => {
+  const d = photoDrag;
+  if (!d.on || event.pointerId !== d.id) return;
+  d.x = event.clientX;
+  d.y = event.clientY;
+  if (!d.active) {
+    if (Math.hypot(d.x - d.startX, d.y - d.startY) < 6) return;  // 살짝 누른 건 끌기가 아니에요
+    d.active = true;
+    d.card.classList.add('is-dragging');
+    document.body.classList.add('photo-dragging');
+    requestAnimationFrame(photoDragFrame);
+  }
+  photoDragUpdate();
+});
+
+window.addEventListener('pointerup', (event) => {
+  if (photoDrag.on && event.pointerId === photoDrag.id) endPhotoDrag(true);
+});
+window.addEventListener('pointercancel', (event) => {
+  if (photoDrag.on && event.pointerId === photoDrag.id) endPhotoDrag(false);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') endPhotoDrag(false);  // Esc: 끌던 걸 그만둬요
+});
 
 // 사진 하나 보기 페이지: 제목·날짜, 큰 사진(누르면 원본), ← 목록 · ◀ 이전 · 다음 ▶ · 공유, 댓글
 async function makePhotoView(photo) {
